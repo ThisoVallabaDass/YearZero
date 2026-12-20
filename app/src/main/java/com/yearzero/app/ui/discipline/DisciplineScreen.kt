@@ -64,6 +64,7 @@ import com.yearzero.app.feature.daycycle.data.sleptMillis
 import com.yearzero.app.feature.hydration.HydrationConfig
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
+import com.yearzero.app.feature.hydration.WaterBlue
 import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
 import com.yearzero.app.feature.impulse.ImpulseConfig
 import com.yearzero.app.feature.impulse.ImpulsePopupActivity
@@ -276,7 +277,7 @@ private fun WaterSection(
     val context = LocalContext.current
     SectionCard(title = "2 L water", subtitle = "Reminders every ${config.intervalMinutes} min while you're behind pace.") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LiquidHeart(progress = status.progress, size = 72.dp, color = HydrationTakeoverActivity.WaterBlue)
+            LiquidHeart(progress = status.progress, size = 72.dp, color = WaterBlue)
             Spacer(Modifier.width(16.dp))
             Column {
                 Text("${status.consumedMl} / ${status.goalMl} ml", style = MaterialTheme.typography.headlineSmall)

@@ -41,6 +41,7 @@ import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.sleptMillis
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
+import com.yearzero.app.feature.hydration.WaterBlue
 import com.yearzero.app.feature.screenguard.ScreenSummary
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -145,7 +146,7 @@ private fun DeckContent(
 
         SectionCard(title = "Water", modifier = Modifier.clickable(onClick = onOpenDiscipline)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LiquidHeart(progress = water.progress, size = 64.dp, color = HydrationTakeoverActivity.WaterBlue)
+                LiquidHeart(progress = water.progress, size = 64.dp, color = WaterBlue)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text("${water.consumedMl} / ${water.goalMl} ml", style = MaterialTheme.typography.headlineSmall)

@@ -27,6 +27,7 @@ class YearZeroGuardianService : AccessibilityService() {
         val container = appContainer
         blocker = AppBlockerEngine(this, scope, container)
         impulse = ImpulseEngine(this, scope, container)
+        Overlays.attachGuardian(this)
         GuardianKeepAliveService.start(this)
     }
 
@@ -44,6 +45,7 @@ class YearZeroGuardianService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        Overlays.detachGuardian(this)
         scope.cancel()
         super.onDestroy()
     }

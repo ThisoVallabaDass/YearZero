@@ -102,8 +102,9 @@ class ImpulseEngine(
     private fun redirect() {
         ImpulseWatch.clear()
         lastPopupAt = System.currentTimeMillis()
+        // Back out of the page, then open YouTube in the same event callback: Android only lets the
+        // Guardian start another app right after an event, and a HOME action here would race it.
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         YouTubeRedirect.open(service, config.value.youtubeTarget)
         scope.launch(Dispatchers.IO) { container.impulse.log(ImpulseOutcome.REDIRECTED) }
     }

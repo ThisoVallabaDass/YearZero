@@ -73,7 +73,9 @@ class AppBlockerEngine(
 
     private fun shield(rule: AppRestrictionRuleEntity, reason: BlockReason, usedMillis: Long) {
         service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        ScreenShieldActivity.launch(service, rule.appLabel, AppRules.describe(reason, rule, usedMillis))
+        // An overlay sits above the launcher too, so there is no race with HOME and no
+        // background-activity-start restriction (an activity launched here was covered and trimmed).
+        ScreenShield.show(service, rule.appLabel, AppRules.describe(reason, rule, usedMillis))
         currentPackage = null
         scope.launch(Dispatchers.IO) {
             container.screenGuard.logShield(

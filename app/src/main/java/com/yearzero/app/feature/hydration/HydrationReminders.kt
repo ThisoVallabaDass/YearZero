@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
-import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.yearzero.app.R
@@ -152,15 +151,9 @@ object HydrationNotifier {
     /** Tier 2: take over the screen until water is logged or postponed. */
     fun takeover(context: Context, status: HydrationStatus) {
         val screenOn = context.getSystemService(PowerManager::class.java).isInteractive
-        if (screenOn && Settings.canDrawOverlays(context)) {
-            // Holding "Display over other apps" lets us open the takeover straight away.
-            try {
-                context.startActivity(HydrationTakeoverActivity.intent(context))
-                return
-            } catch (_: RuntimeException) {
-                // Fall through to the full-screen notification.
-            }
-        }
+        // While the phone is in use, draw over the current app (activity starts from an alarm are
+        // blocked on Android 15+). When it's off or locked, the full-screen notification wakes it.
+        if (screenOn && WaterTakeover.show(context)) return
         val fullScreen = PendingIntent.getActivity(
             context, 3001, HydrationTakeoverActivity.intent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
