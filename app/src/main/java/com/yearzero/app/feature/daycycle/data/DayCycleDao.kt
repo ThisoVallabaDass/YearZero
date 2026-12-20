@@ -22,6 +22,13 @@ interface DayCycleDao {
     @Query("SELECT * FROM day_cycles WHERE logical_date = :isoDate LIMIT 1")
     suspend fun byLogicalDate(isoDate: String): DayCycleEntity?
 
+    @Query("SELECT * FROM day_cycles WHERE id = :id")
+    suspend fun byId(id: Long): DayCycleEntity?
+
+    /** The cycle that was closed by the wake-up at [wakeAtMillis]. */
+    @Query("SELECT * FROM day_cycles WHERE next_wake_at_millis = :wakeAtMillis LIMIT 1")
+    suspend fun closedAt(wakeAtMillis: Long): DayCycleEntity?
+
     @Insert
     suspend fun insert(cycle: DayCycleEntity): Long
 
@@ -33,5 +40,12 @@ interface DayCycleDao {
     suspend fun startNewCycle(next: DayCycleEntity): Long {
         active()?.let { update(it.copy(nextWakeAtMillis = next.wakeAtMillis)) }
         return insert(next)
+    }
+
+    /** Moves a cycle's wake-up (and sleep) time, keeping the previous cycle's end in step. */
+    @Transaction
+    suspend fun moveWake(cycle: DayCycleEntity, newWakeAt: Long, sleepStart: Long?, source: SleepSource) {
+        closedAt(cycle.wakeAtMillis)?.let { update(it.copy(nextWakeAtMillis = newWakeAt)) }
+        update(cycle.copy(wakeAtMillis = newWakeAt, sleepStartMillis = sleepStart, sleepSource = source))
     }
 }

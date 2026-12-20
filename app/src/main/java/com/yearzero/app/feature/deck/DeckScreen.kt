@@ -1,17 +1,20 @@
 package com.yearzero.app.feature.deck
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,20 +27,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.yearzero.app.core.time.Times
+import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.motion.HoldToConfirmButton
 import com.yearzero.app.core.ui.motion.ListSkeleton
+import com.yearzero.app.core.ui.motion.LiquidHeart
 import com.yearzero.app.core.ui.motion.SkeletonFadeOff
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
-import java.time.Instant
-import java.time.ZoneId
+import com.yearzero.app.feature.daycycle.data.sleptMillis
+import com.yearzero.app.feature.hydration.HydrationStatus
+import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
+import com.yearzero.app.feature.screenguard.ScreenSummary
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun DeckScreen(viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory)) {
+fun DeckScreen(
+    onOpenReadiness: () -> Unit,
+    onOpenDiscipline: () -> Unit,
+    viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory)
+) {
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose { }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val water by viewModel.water.collectAsStateWithLifecycle()
+    val streak by viewModel.cleanStreak.collectAsStateWithLifecycle()
+    val screen by viewModel.screen.collectAsStateWithLifecycle()
+    val missing by viewModel.missingPermissions.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -48,14 +70,36 @@ fun DeckScreen(viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Fact
         SkeletonFadeOff(
             loading = state.loading,
             skeleton = { ListSkeleton(rows = 3) },
-            content = { DeckContent(state.activeCycle, onWakeUp = viewModel::wakeUpNow) }
+            content = {
+                DeckContent(
+                    cycle = state.activeCycle,
+                    water = water,
+                    streak = streak,
+                    screen = screen,
+                    missingPermissions = missing,
+                    onWakeUp = viewModel::wakeUpNow,
+                    onLogWater = viewModel::logWater,
+                    onOpenReadiness = onOpenReadiness,
+                    onOpenDiscipline = onOpenDiscipline
+                )
+            }
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
 @Composable
-private fun DeckContent(cycle: DayCycleEntity?, onWakeUp: () -> Unit) {
+private fun DeckContent(
+    cycle: DayCycleEntity?,
+    water: HydrationStatus,
+    streak: Int,
+    screen: ScreenSummary?,
+    missingPermissions: Int,
+    onWakeUp: () -> Unit,
+    onLogWater: (Int) -> Unit,
+    onOpenReadiness: () -> Unit,
+    onOpenDiscipline: () -> Unit
+) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -67,26 +111,25 @@ private fun DeckContent(cycle: DayCycleEntity?, onWakeUp: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Today's voyage", style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer)
-                if (cycle == null) {
-                    Text("No day cycle yet. Hold the button when you wake up to start one.",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                } else {
-                    Text(
-                        "Logical day: " + cycle.logicalDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text("Awake since " + formatTime(cycle.wakeAtMillis),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
+        if (missingPermissions > 0) {
+            SectionCard(
+                title = "$missingPermissions system${if (missingPermissions == 1) "" else "s"} need permission",
+                subtitle = "Tap to finish setting up the guardian.",
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.clickable(onClick = onOpenReadiness)
+            ) { }
+        }
+
+        SectionCard(title = "Today's voyage", containerColor = MaterialTheme.colorScheme.primaryContainer) {
+            if (cycle == null) {
+                Text("No day cycle yet. Hold the button when you wake up to start one.")
+            } else {
+                Text(
+                    "Logical day: " + cycle.logicalDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text("Awake since " + Times.formatTime(cycle.wakeAtMillis))
+                cycle.sleptMillis()?.let { Text("Slept ${Times.formatDuration(it)} last night") }
             }
         }
 
@@ -100,15 +143,46 @@ private fun DeckContent(cycle: DayCycleEntity?, onWakeUp: () -> Unit) {
             )
         }
 
+        SectionCard(title = "Water", modifier = Modifier.clickable(onClick = onOpenDiscipline)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LiquidHeart(progress = water.progress, size = 64.dp, color = HydrationTakeoverActivity.WaterBlue)
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text("${water.consumedMl} / ${water.goalMl} ml", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        when {
+                            water.goalReached -> "Goal reached!"
+                            water.behindMl > 0 -> "${water.behindMl} ml behind pace"
+                            else -> "On pace"
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { onLogWater(250) }, modifier = Modifier.weight(1f)) { Text("+250 ml") }
+                Button(onClick = { onLogWater(500) }, modifier = Modifier.weight(1f)) { Text("+500 ml") }
+            }
+        }
+
+        SectionCard(title = "Discipline", modifier = Modifier.clickable(onClick = onOpenDiscipline)) {
+            if (screen == null) {
+                Text("Grant Usage access to see unlocks and screen time.")
+                FilledTonalButton(onClick = onOpenReadiness) { Text("Set up") }
+            } else {
+                StatRow(
+                    screen.unlocks.toString() to "unlocks",
+                    Times.formatDuration(screen.screenOnMillis) to "screen time",
+                    streak.toString() to "days clean"
+                )
+            }
+        }
+
         Text(
-            "Water, sleep, screen opens, roadmap topic and Nila's verdict will appear here as each module is built.",
-            style = MaterialTheme.typography.bodyMedium,
+            "Roadmap topic, Berries and Nila's daily verdict join the Deck as those modules are built.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Box(Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
-
-private fun formatTime(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalTime()
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))

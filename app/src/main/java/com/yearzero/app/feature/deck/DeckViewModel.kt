@@ -1,14 +1,21 @@
 package com.yearzero.app.feature.deck
 
+import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.yearzero.app.AppContainer
 import com.yearzero.app.appContainer
+import com.yearzero.app.core.permissions.ShipPermission
+import com.yearzero.app.core.permissions.ShipPermissions
+import com.yearzero.app.core.time.Times
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
-import com.yearzero.app.feature.daycycle.data.DayCycleRepository
 import com.yearzero.app.feature.daycycle.data.WakeResult
+import com.yearzero.app.feature.hydration.HydrationStatus
+import com.yearzero.app.feature.screenguard.ScreenSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,22 +26,54 @@ import kotlinx.coroutines.launch
 
 data class DeckUiState(val loading: Boolean = true, val activeCycle: DayCycleEntity? = null)
 
-class DeckViewModel(private val dayCycles: DayCycleRepository) : ViewModel() {
+class DeckViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
 
-    val state: StateFlow<DeckUiState> = dayCycles.observeActive()
+    val state: StateFlow<DeckUiState> = c.dayCycleRepository.observeActive()
         .map { DeckUiState(loading = false, activeCycle = it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckUiState())
+
+    val water: StateFlow<HydrationStatus> = c.hydration.observeStatus()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HydrationStatus(null, 0, 2000, 0))
+
+    val cleanStreak: StateFlow<Int> = c.impulse.observeCleanStreakDays()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _screen = MutableStateFlow<ScreenSummary?>(null)
+    val screen: StateFlow<ScreenSummary?> = _screen.asStateFlow()
+
+    private val _missingPermissions = MutableStateFlow(0)
+    val missingPermissions: StateFlow<Int> = _missingPermissions.asStateFlow()
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    fun refresh() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _missingPermissions.value = ShipPermission.entries.count { !ShipPermissions.isGranted(app, it) }
+            val usage = c.screenUsage
+            _screen.value = if (usage.hasAccess()) {
+                val now = System.currentTimeMillis()
+                val from = c.dayCycleRepository.active()?.wakeAtMillis?.takeIf { now - it < 30 * Times.HOUR }
+                    ?: Times.startOfDay(now)
+                usage.summary(from, now)
+            } else null
+        }
+    }
+
     fun wakeUpNow() {
         viewModelScope.launch {
-            _message.value = when (dayCycles.wakeUp(System.currentTimeMillis())) {
+            val now = System.currentTimeMillis()
+            val pendingSleep = c.routine.current().pendingSleepStart?.takeIf { now - it in 0..(16 * Times.HOUR) }
+            _message.value = when (c.dayCycleRepository.manualWake(now, pendingSleep)) {
                 is WakeResult.Started -> "New day started. Fair winds, captain."
                 is WakeResult.AlreadyAwake -> "Today's day cycle has already started."
             }
+            c.routine.setPendingSleepStart(null)
         }
+    }
+
+    fun logWater(ml: Int) {
+        viewModelScope.launch(Dispatchers.IO) { c.hydration.log(ml) }
     }
 
     fun messageShown() {
@@ -43,7 +82,10 @@ class DeckViewModel(private val dayCycles: DayCycleRepository) : ViewModel() {
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { DeckViewModel(this[APPLICATION_KEY]!!.appContainer.dayCycleRepository) }
+            initializer {
+                val app = this[APPLICATION_KEY]!!
+                DeckViewModel(app, app.appContainer)
+            }
         }
     }
 }

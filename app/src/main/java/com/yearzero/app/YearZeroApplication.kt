@@ -2,6 +2,7 @@ package com.yearzero.app
 
 import android.app.Application
 import android.content.Context
+import com.yearzero.app.core.notifications.Channels
 
 class YearZeroApplication : Application() {
     lateinit var container: AppContainer
@@ -10,7 +11,7 @@ class YearZeroApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        // Notification channels and WorkManager schedules are registered here as each module lands.
+        Channels.createAll(this)
     }
 }
 

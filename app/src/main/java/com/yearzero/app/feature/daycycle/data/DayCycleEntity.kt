@@ -6,8 +6,12 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
 
-/** How the wake/sleep times of a cycle were obtained. */
-enum class SleepSource { MANUAL, INFERRED, CONFIRMED }
+/**
+ * How the wake/sleep times of a cycle were obtained.
+ * AUTO = opened implicitly (e.g. water logged before any wake-up was recorded); a later
+ * sleep inference or a manual "I woke up" may move its wake time.
+ */
+enum class SleepSource { MANUAL, INFERRED, CONFIRMED, AUTO }
 
 /**
  * One Wake-to-Wake logical day (Architecture.md 4.1). It opens at [wakeAtMillis] and closes when the

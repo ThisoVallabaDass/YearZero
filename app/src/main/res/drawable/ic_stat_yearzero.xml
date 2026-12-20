@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon: the straw hat silhouette (white, tinted by the system). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,15a10,3.4 0,1 0,20 0a10,3.4 0,1 0,-20 0z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.5,14C6.5,8 8.8,5.5 12,5.5C15.2,5.5 17.5,8 17.5,14Z" />
+</vector>

@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavHostController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -16,7 +18,10 @@ import com.yearzero.app.core.ui.icons.PirateIcons
 import com.yearzero.app.core.ui.motion.GlideNavBar
 import com.yearzero.app.core.ui.motion.GlideTab
 import com.yearzero.app.feature.deck.DeckScreen
+import com.yearzero.app.ui.discipline.AppLimitsScreen
+import com.yearzero.app.ui.discipline.DisciplineScreen
 import com.yearzero.app.ui.placeholder.ComingAboard
+import com.yearzero.app.ui.readiness.ShipReadinessScreen
 
 /** The five One Piece tabs (Architecture.md section 6). */
 enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -27,12 +32,34 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
     Vault("vault", "Vault", PirateIcons.TreasureChest)
 }
 
+private const val ROUTE_READINESS = "readiness"
+private const val ROUTE_APP_LIMITS = "app_limits"
+
+/** Sub-screens highlight the tab they belong to. */
+private fun tabFor(route: String?): Destination = when (route) {
+    ROUTE_READINESS, ROUTE_APP_LIMITS -> Destination.Discipline
+    else -> Destination.entries.firstOrNull { it.route == route } ?: Destination.Deck
+}
+
+private fun NavHostController.openTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
-fun YearZeroApp() {
+fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = {}) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route
-    val selected = Destination.entries.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val selected = tabFor(backStack?.destination?.route).ordinal
+
+    LaunchedEffect(requestedTab) {
+        val tab = requestedTab ?: return@LaunchedEffect
+        Destination.entries.firstOrNull { it.route == tab }?.let { navController.openTab(it.route) }
+        onTabRequestHandled()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -40,13 +67,7 @@ fun YearZeroApp() {
             GlideNavBar(
                 tabs = Destination.entries.map { GlideTab(it.label, it.icon) },
                 selectedIndex = selected,
-                onSelect = { index ->
-                    navController.navigate(Destination.entries[index].route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
+                onSelect = { index -> navController.openTab(Destination.entries[index].route) }
             )
         }
     ) { padding ->
@@ -55,7 +76,12 @@ fun YearZeroApp() {
             startDestination = Destination.Deck.route,
             modifier = Modifier.padding(padding)
         ) {
-            composable(Destination.Deck.route) { DeckScreen() }
+            composable(Destination.Deck.route) {
+                DeckScreen(
+                    onOpenReadiness = { navController.navigate(ROUTE_READINESS) },
+                    onOpenDiscipline = { navController.openTab(Destination.Discipline.route) }
+                )
+            }
             composable(Destination.Nila.route) {
                 ComingAboard(
                     title = "Nila",
@@ -85,20 +111,13 @@ fun YearZeroApp() {
                 )
             }
             composable(Destination.Discipline.route) {
-                ComingAboard(
-                    title = "Discipline & Health",
-                    tagline = "Log Pose: hold your course from wake-up to wake-up.",
-                    icon = PirateIcons.LogPose,
-                    eta = "Build days 3–4 and 7",
-                    items = listOf(
-                        "Sleep & wake log with morning confirmation",
-                        "Screen opens, app limits and focus locks",
-                        "Impulse Guardian with YouTube redirect",
-                        "2 L water enforcer",
-                        "Gym splits and clean-eating log"
-                    )
+                DisciplineScreen(
+                    onOpenReadiness = { navController.navigate(ROUTE_READINESS) },
+                    onOpenAppLimits = { navController.navigate(ROUTE_APP_LIMITS) }
                 )
             }
+            composable(ROUTE_READINESS) { ShipReadinessScreen(onBack = { navController.popBackStack() }) }
+            composable(ROUTE_APP_LIMITS) { AppLimitsScreen(onBack = { navController.popBackStack() }) }
             composable(Destination.Vault.route) {
                 ComingAboard(
                     title = "Vault",

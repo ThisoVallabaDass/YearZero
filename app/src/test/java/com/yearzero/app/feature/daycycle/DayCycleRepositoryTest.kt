@@ -74,6 +74,11 @@ private class FakeDayCycleDao : DayCycleDao {
     override suspend fun byLogicalDate(isoDate: String): DayCycleEntity? =
         rows.value.firstOrNull { it.logicalDate.toString() == isoDate }
 
+    override suspend fun byId(id: Long): DayCycleEntity? = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun closedAt(wakeAtMillis: Long): DayCycleEntity? =
+        rows.value.firstOrNull { it.nextWakeAtMillis == wakeAtMillis }
+
     override suspend fun insert(cycle: DayCycleEntity): Long {
         val id = nextId++
         rows.value = rows.value + cycle.copy(id = id)

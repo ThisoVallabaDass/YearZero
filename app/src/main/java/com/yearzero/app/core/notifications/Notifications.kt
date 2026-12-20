@@ -1,0 +1,72 @@
+package com.yearzero.app.core.notifications
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import com.yearzero.app.MainActivity
+
+object Channels {
+    const val GUARDIAN = "guardian_status"
+    const val HYDRATION = "hydration_reminders"
+    const val TAKEOVER = "hydration_takeover"
+    const val SLEEP = "sleep_prompts"
+
+    fun createAll(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannels(
+            listOf(
+                NotificationChannel(GUARDIAN, "Guardian status", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Silent always-on card with today's water and unlocks."
+                    setShowBadge(false)
+                },
+                NotificationChannel(HYDRATION, "Water reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Reminders to reach 2 litres, with one-tap logging."
+                },
+                NotificationChannel(TAKEOVER, "Water takeover", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Full-screen water alert when you fall far behind."
+                },
+                NotificationChannel(SLEEP, "Sleep check-in", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Morning prompt to confirm how long you slept."
+                }
+            )
+        )
+    }
+}
+
+object NotificationIds {
+    const val GUARDIAN = 1001
+    const val HYDRATION = 1002
+    const val TAKEOVER = 1003
+    const val SLEEP = 1004
+}
+
+/** Tabs that notifications and popups can open. */
+object OpenTab {
+    const val EXTRA = "com.yearzero.app.OPEN_TAB"
+    const val DECK = "deck"
+    const val VOYAGE = "voyage"
+    const val DISCIPLINE = "discipline"
+
+    fun intent(context: Context, tab: String): Intent =
+        Intent(context, MainActivity::class.java)
+            .putExtra(EXTRA, tab)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    fun pending(context: Context, tab: String, requestCode: Int): PendingIntent =
+        PendingIntent.getActivity(
+            context, requestCode, intent(context, tab),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+}
+
+/** Posts only when the user allows notifications; never throws. */
+fun NotificationManagerCompat.safeNotify(id: Int, notification: android.app.Notification) {
+    if (!areNotificationsEnabled()) return
+    try {
+        notify(id, notification)
+    } catch (_: SecurityException) {
+    }
+}
