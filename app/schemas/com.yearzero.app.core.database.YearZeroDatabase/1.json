@@ -1,0 +1,79 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "ac28944fc7e7094ff969fe30d53f0462",
+    "entities": [
+      {
+        "tableName": "day_cycles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `logical_date` TEXT NOT NULL, `wake_at_millis` INTEGER NOT NULL, `next_wake_at_millis` INTEGER, `sleep_start_millis` INTEGER, `sleep_source` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "logicalDate",
+            "columnName": "logical_date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wakeAtMillis",
+            "columnName": "wake_at_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextWakeAtMillis",
+            "columnName": "next_wake_at_millis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sleepStartMillis",
+            "columnName": "sleep_start_millis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sleepSource",
+            "columnName": "sleep_source",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_day_cycles_logical_date",
+            "unique": true,
+            "columnNames": [
+              "logical_date"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_day_cycles_logical_date` ON `${TABLE_NAME}` (`logical_date`)"
+          },
+          {
+            "name": "index_day_cycles_wake_at_millis",
+            "unique": false,
+            "columnNames": [
+              "wake_at_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_day_cycles_wake_at_millis` ON `${TABLE_NAME}` (`wake_at_millis`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ac28944fc7e7094ff969fe30d53f0462')"
+    ]
+  }
+}

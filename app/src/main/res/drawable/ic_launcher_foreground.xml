@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  YearZero mark: a straw hat resting on a ship's helm. An original design (not the series' Jolly Roger),
+  kept inside the 66dp adaptive-icon safe zone (x/y 21..87).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Helm spokes -->
+    <path
+        android:strokeColor="#BD9348"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,60L75,60M54,60L33,60M54,60L54,39M54,60L54,81M54,60L68.85,45.15M54,60L39.15,74.85M54,60L68.85,74.85M54,60L39.15,45.15" />
+    <!-- Helm handles -->
+    <path
+        android:fillColor="#BD9348"
+        android:pathData="M74.4,60a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M28.4,60a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M51.4,83a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M67.66,43.74a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M35.14,76.26a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M67.66,76.26a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z
+            M35.14,43.74a2.6,2.6 0,1 0,5.2 0a2.6,2.6 0,1 0,-5.2 0z" />
+    <!-- Helm rim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E8BD68"
+        android:strokeWidth="4"
+        android:pathData="M38,60a16,16 0,1 0,32 0a16,16 0,1 0,-32 0z" />
+    <!-- Hub -->
+    <path
+        android:fillColor="#E8BD68"
+        android:pathData="M48.5,60a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0z" />
+    <path
+        android:fillColor="#174C43"
+        android:pathData="M52,60a2,2 0,1 0,4 0a2,2 0,1 0,-4 0z" />
+
+    <!-- Straw hat: brim -->
+    <path
+        android:fillColor="#F2D58C"
+        android:strokeColor="#B0873A"
+        android:strokeWidth="1"
+        android:pathData="M31,40a23,5.5 0,1 0,46 0a23,5.5 0,1 0,-46 0z" />
+    <!-- Straw hat: crown -->
+    <path
+        android:fillColor="#E8BD68"
+        android:strokeColor="#B0873A"
+        android:strokeWidth="1"
+        android:pathData="M41,40C41,29.5 46,24.5 54,24.5C62,24.5 67,29.5 67,40Z" />
+    <!-- Straw hat: red band -->
+    <path
+        android:fillColor="#B95543"
+        android:pathData="M41.4,33.5L66.6,33.5L66.9,38.6L41.1,38.6Z" />
+    <!-- Straw texture on the brim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#D9AE5A"
+        android:strokeWidth="0.8"
+        android:strokeLineCap="round"
+        android:pathData="M34,41.5C40,44 68,44 74,41.5" />
+</vector>
