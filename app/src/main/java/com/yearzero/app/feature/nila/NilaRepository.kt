@@ -182,7 +182,7 @@ class NilaChat(
         val (reply, footer) = try {
             val answer = llm.chat(
                 system = systemPrompt(LearningRepository.numbered(passages)),
-                messages = history.map { LlmMessage(it.fromUser, it.text) } + LlmMessage(true, clean),
+                messages = history.map { LlmMessage(it.fromUser, sendable(it)) } + LlmMessage(true, clean),
                 maxTokens = 1_500
             )
             val cited = passages.filterIndexed { i, _ -> "[${i + 1}]" in answer.text }
@@ -207,7 +207,7 @@ class NilaChat(
             } else append("No day has been recorded yet.")
             passages.firstOrNull()?.let { append("\n\nFrom ${it.sourceTitle}: ${SourceText.excerpt(it.content, question)}") }
         }
-        return text to "Offline · $reason"
+        return text to "$OFFLINE$reason"
     }
 
     /**
@@ -235,6 +235,11 @@ class NilaChat(
 
     companion object {
         private const val HISTORY = 12
+        private const val OFFLINE = "Offline · "
+
+        /** Offline replies quote the day's verdict, which can name private records, so a provider never sees them. */
+        fun sendable(message: NilaMessageEntity): String =
+            if (!message.fromUser && message.footer.startsWith(OFFLINE)) "(This reply was written on the phone and is not shared.)" else message.text
 
         fun describe(d: DailyLifeSummaryEntity): String = listOfNotNull(
             d.logicalDate.toString(),

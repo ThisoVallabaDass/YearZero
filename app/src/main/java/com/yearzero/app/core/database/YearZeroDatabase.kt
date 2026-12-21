@@ -8,6 +8,27 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.yearzero.app.feature.daycycle.data.DayCycleDao
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
+import com.yearzero.app.feature.finance.data.AccountDao
+import com.yearzero.app.feature.finance.data.AccountEntity
+import com.yearzero.app.feature.finance.data.AssetEntity
+import com.yearzero.app.feature.finance.data.BalanceCheckpointDao
+import com.yearzero.app.feature.finance.data.BalanceCheckpointEntity
+import com.yearzero.app.feature.finance.data.BudgetDao
+import com.yearzero.app.feature.finance.data.BudgetEntity
+import com.yearzero.app.feature.finance.data.CategoryDao
+import com.yearzero.app.feature.finance.data.CategoryEntity
+import com.yearzero.app.feature.finance.data.GoalContributionEntity
+import com.yearzero.app.feature.finance.data.LiabilityEntity
+import com.yearzero.app.feature.finance.data.NetWorthDao
+import com.yearzero.app.feature.finance.data.NetWorthSnapshotEntity
+import com.yearzero.app.feature.finance.data.PendingUpiDao
+import com.yearzero.app.feature.finance.data.PendingUpiEntity
+import com.yearzero.app.feature.finance.data.RecurringBillDao
+import com.yearzero.app.feature.finance.data.RecurringBillEntity
+import com.yearzero.app.feature.finance.data.SavingsGoalDao
+import com.yearzero.app.feature.finance.data.SavingsGoalEntity
+import com.yearzero.app.feature.finance.data.TransactionDao
+import com.yearzero.app.feature.finance.data.TransactionEntity
 import com.yearzero.app.feature.health.data.BodyMetricEntity
 import com.yearzero.app.feature.health.data.HealthDao
 import com.yearzero.app.feature.health.data.MealLogEntity
@@ -63,11 +84,27 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         WorkoutSessionEntity::class,
         WorkoutSetEntity::class,
         MealLogEntity::class,
-        BodyMetricEntity::class
+        BodyMetricEntity::class,
+        // The Vault. Table and column names match Money OS, so its backups restore directly.
+        AccountEntity::class,
+        CategoryEntity::class,
+        TransactionEntity::class,
+        PendingUpiEntity::class,
+        BudgetEntity::class,
+        SavingsGoalEntity::class,
+        GoalContributionEntity::class,
+        RecurringBillEntity::class,
+        AssetEntity::class,
+        LiabilityEntity::class,
+        NetWorthSnapshotEntity::class,
+        BalanceCheckpointEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)]
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5)
+    ]
 )
 @TypeConverters(Converters::class)
 abstract class YearZeroDatabase : RoomDatabase() {
@@ -78,6 +115,17 @@ abstract class YearZeroDatabase : RoomDatabase() {
     abstract fun learningDao(): LearningDao
     abstract fun nilaDao(): NilaDao
     abstract fun healthDao(): HealthDao
+
+    // The Vault
+    abstract fun accounts(): AccountDao
+    abstract fun categories(): CategoryDao
+    abstract fun transactions(): TransactionDao
+    abstract fun pendingUpi(): PendingUpiDao
+    abstract fun budgets(): BudgetDao
+    abstract fun goals(): SavingsGoalDao
+    abstract fun bills(): RecurringBillDao
+    abstract fun netWorth(): NetWorthDao
+    abstract fun balanceCheckpoints(): BalanceCheckpointDao
 
     companion object {
         const val NAME = "yearzero.db"

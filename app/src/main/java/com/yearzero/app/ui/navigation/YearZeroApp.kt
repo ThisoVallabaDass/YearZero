@@ -31,8 +31,20 @@ import com.yearzero.app.ui.nila.ChatScreen
 import com.yearzero.app.ui.nila.NilaScreen
 import com.yearzero.app.ui.nila.NoteScreen
 import com.yearzero.app.ui.nila.NotesScreen
-import com.yearzero.app.ui.placeholder.ComingAboard
 import com.yearzero.app.ui.readiness.ShipReadinessScreen
+import com.yearzero.app.ui.vault.AccountsScreen
+import com.yearzero.app.ui.vault.AddTransactionScreen
+import com.yearzero.app.ui.vault.BackupScreen
+import com.yearzero.app.ui.vault.BillsScreen
+import com.yearzero.app.ui.vault.BudgetsScreen
+import com.yearzero.app.ui.vault.CaptureSettingsScreen
+import com.yearzero.app.ui.vault.GoalsScreen
+import com.yearzero.app.ui.vault.HistoryScreen
+import com.yearzero.app.ui.vault.LockSettingsScreen
+import com.yearzero.app.ui.vault.NetWorthScreen
+import com.yearzero.app.ui.vault.ReviewScreen
+import com.yearzero.app.ui.vault.VaultHomeScreen
+import com.yearzero.app.ui.vault.VaultRoute
 import com.yearzero.app.ui.voyage.CardsScreen
 import com.yearzero.app.ui.voyage.RoadmapScreen
 import com.yearzero.app.ui.voyage.TopicScreen
@@ -54,6 +66,14 @@ private const val ROUTE_WORKOUT = "discipline_workout"
 private const val ROUTE_NOTES = "nila_notes"
 private const val ROUTE_AI = "nila_ai"
 private const val ROUTE_CARDS = "voyage_cards"
+const val ROUTE_VAULT_ADD = "vault_add"
+const val ROUTE_VAULT_ACCOUNTS = "vault_accounts"
+const val ROUTE_VAULT_CAPTURE = "vault_capture"
+const val ROUTE_VAULT_BUDGETS = "vault_budgets"
+const val ROUTE_VAULT_GOALS = "vault_goals"
+const val ROUTE_VAULT_WORTH = "vault_worth"
+const val ROUTE_VAULT_BACKUP = "vault_backup"
+const val ROUTE_VAULT_LOCK = "vault_lock"
 
 private val ID_ARGUMENT = listOf(navArgument("id") { type = NavType.LongType })
 private fun NavBackStackEntry.id(): Long = arguments?.getLong("id") ?: 0L
@@ -83,6 +103,9 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
         if (tab == OpenTab.HEALTH) {
             navController.openTab(Destination.Discipline.route)
             navController.navigate(ROUTE_HEALTH) { launchSingleTop = true }
+        } else if (OpenTab.isVaultScreen(tab)) {
+            navController.openTab(Destination.Vault.route)
+            navController.navigate(tab)
         } else {
             Destination.entries.firstOrNull { it.route == tab }?.let { navController.openTab(it.route) }
         }
@@ -154,19 +177,34 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
             composable(ROUTE_READINESS) { ShipReadinessScreen(onBack = { navController.popBackStack() }) }
             composable(ROUTE_APP_LIMITS) { AppLimitsScreen(onBack = { navController.popBackStack() }) }
             composable(Destination.Vault.route) {
-                ComingAboard(
-                    title = "Vault",
-                    tagline = "Treasure Chest: Money OS, rebuilt inside YearZero.",
-                    icon = PirateIcons.TreasureChest,
-                    eta = "Build day 8",
-                    items = listOf(
-                        "Accounts, history and capture review inbox",
-                        "Budgets, goals, bills and net worth",
-                        "Import of your existing Money OS .mosb backups",
-                        "Fully offline: no network code allowed in this module"
-                    )
-                )
+                VaultRoute { state, vm ->
+                    VaultHomeScreen(state, vm, onOpen = { navController.navigate(it) })
+                }
             }
+            composable(ROUTE_VAULT_ADD) {
+                VaultRoute { state, vm -> AddTransactionScreen(state, vm, onBack = { navController.popBackStack() }, onSaved = { navController.popBackStack() }) }
+            }
+            composable(OpenTab.VAULT_HISTORY) {
+                VaultRoute { state, vm ->
+                    HistoryScreen(state, vm, onAdd = { navController.navigate(ROUTE_VAULT_ADD) }, onBack = { navController.popBackStack() })
+                }
+            }
+            composable("${OpenTab.VAULT_REVIEW}?payment={payment}", listOf(navArgument("payment") { nullable = true })) { entry ->
+                VaultRoute { state, vm ->
+                    ReviewScreen(state, vm, onBack = { navController.popBackStack() }, onSettings = { navController.navigate(ROUTE_VAULT_CAPTURE) },
+                        reviewPaymentId = entry.arguments?.getString("payment"), onReviewPaymentShown = { entry.arguments?.remove("payment") })
+                }
+            }
+            composable(ROUTE_VAULT_CAPTURE) {
+                VaultRoute { state, vm -> CaptureSettingsScreen(state, vm, onBack = { navController.popBackStack() }) }
+            }
+            composable(ROUTE_VAULT_ACCOUNTS) { VaultRoute { state, vm -> AccountsScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(ROUTE_VAULT_BUDGETS) { VaultRoute { state, vm -> BudgetsScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(ROUTE_VAULT_GOALS) { VaultRoute { state, vm -> GoalsScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(OpenTab.VAULT_BILLS) { VaultRoute { state, vm -> BillsScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(ROUTE_VAULT_WORTH) { VaultRoute { state, vm -> NetWorthScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(ROUTE_VAULT_BACKUP) { VaultRoute { state, vm -> BackupScreen(state, vm, onBack = { navController.popBackStack() }) } }
+            composable(ROUTE_VAULT_LOCK) { VaultRoute { _, vm -> LockSettingsScreen(vm, onBack = { navController.popBackStack() }) } }
         }
     }
 }

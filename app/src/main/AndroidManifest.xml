@@ -25,6 +25,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional step counting with the phone's own sensor -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Vault: optional bank SMS detection (off until enabled in capture settings) and fingerprint unlock -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application
         android:name=".YearZeroApplication"
@@ -105,5 +111,22 @@
         <receiver
             android:name=".feature.health.HealthReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".feature.finance.capture.BankSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".feature.finance.capture.PaymentListener"
+            android:exported="false"
+            android:label="@string/payment_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -18,6 +18,7 @@ import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.service.GuardianKeepAliveService
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
+import com.yearzero.app.feature.finance.capture.PaymentListener
 import com.yearzero.app.ui.navigation.YearZeroApp
 
 class MainActivity : ComponentActivity() {
@@ -44,6 +45,21 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         GuardianKeepAliveService.start(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        appContainer.vaultLock.onReturn()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PaymentListener.requestReconnect(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) appContainer.vaultLock.onLeave()
     }
 
     override fun onNewIntent(intent: Intent) {

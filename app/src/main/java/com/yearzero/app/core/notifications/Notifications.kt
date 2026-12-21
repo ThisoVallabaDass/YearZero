@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.app.Notification
 import androidx.core.app.NotificationManagerCompat
 import com.yearzero.app.MainActivity
 
@@ -16,6 +17,8 @@ object Channels {
     const val GUARDIAN_PAUSED = "guardian_paused"
     const val STUDY = "study_ping"
     const val GYM = "gym_nudge"
+    const val PAYMENTS = "payment_review"
+    const val BILLS = "bills_due"
 
     fun createAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -42,6 +45,14 @@ object Channels {
                 },
                 NotificationChannel(GYM, "Gym nudge", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "One reminder a day while your weekly workouts are unfinished."
+                },
+                NotificationChannel(PAYMENTS, "Payments to review", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Asks what a newly detected payment was for."
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+                NotificationChannel(BILLS, "Bills due", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "One reminder a day while a recurring bill is waiting."
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 }
             )
         )
@@ -56,6 +67,9 @@ object NotificationIds {
     const val GUARDIAN_PAUSED = 1005
     const val STUDY = 1006
     const val GYM = 1007
+    /** Payments use one tag each. */
+    const val PAYMENT = 1008
+    const val BILLS = 1009
 }
 
 /** Tabs that notifications and popups can open. */
@@ -66,6 +80,17 @@ object OpenTab {
     const val DISCIPLINE = "discipline"
     /** Gym & food, a sub-screen of Discipline. */
     const val HEALTH = "discipline_health"
+    /** Sub-screens of the Vault. */
+    const val VAULT_REVIEW = "vault_review"
+    const val VAULT_HISTORY = "vault_history"
+    const val VAULT_BILLS = "vault_bills"
+
+    /** Opens the review inbox at one payment. */
+    fun review(paymentId: String): String = "$VAULT_REVIEW?payment=$paymentId"
+    private val REVIEW = Regex("$VAULT_REVIEW(\\?payment=[0-9a-fA-F-]{1,100})?")
+
+    /** Any app may start MainActivity, so only known screens are accepted. */
+    fun isVaultScreen(tab: String): Boolean = tab == VAULT_HISTORY || tab == VAULT_BILLS || REVIEW.matches(tab)
 
     fun intent(context: Context, tab: String): Intent =
         Intent(context, MainActivity::class.java)
@@ -80,7 +105,7 @@ object OpenTab {
 }
 
 /** Posts only when the user allows notifications; never throws. */
-fun NotificationManagerCompat.safeNotify(id: Int, notification: android.app.Notification) {
+fun NotificationManagerCompat.safeNotify(id: Int, notification: Notification) {
     if (!areNotificationsEnabled()) return
     try {
         notify(id, notification)

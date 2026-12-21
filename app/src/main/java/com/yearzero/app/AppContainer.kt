@@ -9,6 +9,12 @@ import com.yearzero.app.core.security.SecretVault
 import com.yearzero.app.feature.daycycle.RoutineSettings
 import com.yearzero.app.feature.daycycle.SleepTracker
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
+import com.yearzero.app.feature.finance.FinancePreferences
+import com.yearzero.app.feature.finance.FinanceRepository
+import com.yearzero.app.feature.finance.backup.BackupRepository
+import com.yearzero.app.feature.finance.capture.CaptureProcessor
+import com.yearzero.app.feature.finance.capture.CaptureRepository
+import com.yearzero.app.feature.finance.lock.VaultLock
 import com.yearzero.app.feature.health.HealthRepository
 import com.yearzero.app.feature.health.HealthSettings
 import com.yearzero.app.feature.health.StepTracker
@@ -85,6 +91,14 @@ class AppContainer(context: Context) {
         HealthRepository(database.healthDao(), database.nilaDao(), dayCycleRepository, healthSettings, llm)
     }
     val stepTracker: StepTracker by lazy { StepTracker(appContext, health, appScope) }
+
+    // Vault. Money data stays on this phone: feature/finance may not use the network (enforced by a test).
+    val financePreferences: FinancePreferences by lazy { FinancePreferences(appContext) }
+    val finance: FinanceRepository by lazy { FinanceRepository(database) }
+    val capture: CaptureRepository by lazy { CaptureRepository(database, finance) }
+    val captureProcessor: CaptureProcessor by lazy { CaptureProcessor(appContext, finance, capture, financePreferences) }
+    val financeBackup: BackupRepository by lazy { BackupRepository(database, financePreferences) }
+    val vaultLock: VaultLock by lazy { VaultLock(secretVault) }
 
     // Nila
     val lifeAnalyzer: LifeAnalyzer by lazy {

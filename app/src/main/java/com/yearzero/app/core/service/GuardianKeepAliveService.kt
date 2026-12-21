@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -18,11 +19,13 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.notifications.Channels
 import com.yearzero.app.core.notifications.NotificationIds
 import com.yearzero.app.core.notifications.OpenTab
+import com.yearzero.app.feature.finance.capture.BillReminder
 import com.yearzero.app.feature.health.GymNudge
 import com.yearzero.app.feature.hydration.HydrationReceiver
 import com.yearzero.app.feature.hydration.HydrationScheduler
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.learning.StudyReminder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,6 +77,7 @@ class GuardianKeepAliveService : Service() {
             HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
             GymNudge.ensureScheduled(this@GuardianKeepAliveService)
+            checkBills()
         }
         container.stepTracker.start()
         refreshScreen()
@@ -98,9 +102,22 @@ class GuardianKeepAliveService : Service() {
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
             GymNudge.ensureScheduled(this@GuardianKeepAliveService)
             container.lifeAnalyzer.rollUp()
+            checkBills()
         }
         container.stepTracker.start()
         refreshScreen()
+    }
+
+    /** A problem in the Vault must never take the Guardian's service down with it. */
+    private suspend fun checkBills() {
+        val container = appContainer
+        try {
+            BillReminder.daily(this, container.finance, container.capture, container.financePreferences)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("YearZero", "Bill check failed: ${e.javaClass.simpleName}")
+        }
     }
 
     private fun refreshScreen() {
