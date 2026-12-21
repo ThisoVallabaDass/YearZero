@@ -14,6 +14,10 @@ import com.yearzero.app.feature.hydration.HydrationSettings
 import com.yearzero.app.feature.hydration.data.WaterDao
 import com.yearzero.app.feature.impulse.data.ImpulseDao
 import com.yearzero.app.feature.learning.LearningRepository
+import com.yearzero.app.feature.health.data.HealthDao
+import com.yearzero.app.feature.health.data.MealQuality
+import com.yearzero.app.feature.health.data.WorkoutSplit
+import com.yearzero.app.feature.learning.SourceText
 import com.yearzero.app.feature.learning.TextChunker
 import com.yearzero.app.feature.learning.data.KnowledgeChunkEntity
 import com.yearzero.app.feature.nila.data.BountyEventEntity
@@ -42,7 +46,8 @@ class LifeAnalyzer(
     private val hydration: HydrationRepository,
     private val hydrationSettings: HydrationSettings,
     private val impulseDao: ImpulseDao,
-    private val learning: LearningRepository
+    private val learning: LearningRepository,
+    private val healthDao: HealthDao
 ) {
     private val lock = Mutex()
 
@@ -52,6 +57,8 @@ class LifeAnalyzer(
         val bedtimeAt = HydrationPacer.bedtimeAfter(from, routine.current().bedtimeMinute, Times.zone())
         val limited = screenGuardDao.rules().map { it.packageName }.toSet()
         val top = screen?.appMillis?.firstOrNull()
+        val training = healthDao.finishedOn(cycle.logicalDate).filter { it.split != WorkoutSplit.REST }
+        val meals = healthDao.meals(cycle.logicalDate)
         return DailyLifeSummaryEntity(
             logicalDate = cycle.logicalDate,
             sleptMinutes = cycle.sleptMillis()?.toMinutes(),
@@ -68,7 +75,11 @@ class LifeAnalyzer(
             waterGoalMl = hydrationSettings.current().goalMl,
             topicsDone = learning.dao.completedBetween(from, end),
             topicsOverdue = learning.dao.due(cycle.logicalDate).size,
-            berries = nilaDao.berriesOn(cycle.logicalDate)
+            berries = nilaDao.berriesOn(cycle.logicalDate),
+            workoutMinutes = training.takeIf { it.isNotEmpty() }?.sumOf { it.durationMinutes ?: 0 },
+            cleanMeals = meals.takeIf { it.isNotEmpty() }?.count { it.quality == MealQuality.CLEAN },
+            junkMeals = meals.takeIf { it.isNotEmpty() }?.count { it.quality == MealQuality.JUNK },
+            steps = healthDao.metric(cycle.logicalDate)?.steps
         )
     }
 
@@ -178,13 +189,13 @@ class NilaChat(
             val sources = passages.mapIndexedNotNull { i, p -> if (p in cited) "[${i + 1}] ${p.sourceTitle}" else null }
             answer.text to (listOf(answer.provider.label) + sources).joinToString(" · ")
         } catch (e: LlmException) {
-            offlineReply(passages, e.message.orEmpty())
+            offlineReply(clean, passages, e.message.orEmpty())
         }
         dao.insertMessage(NilaMessageEntity(threadId = threadId, fromUser = false, text = reply, footer = footer, sentAtMillis = System.currentTimeMillis()))
     }
 
     /** Without AI, Nila still answers with what she knows for certain. */
-    private suspend fun offlineReply(passages: List<KnowledgeChunkEntity>, reason: String): Pair<String, String> {
+    private suspend fun offlineReply(question: String, passages: List<KnowledgeChunkEntity>, reason: String): Pair<String, String> {
         val today = analyzer.today()?.second
         val text = buildString {
             append("I can't think freely right now, but here is what I know.\n\n")
@@ -194,14 +205,14 @@ class NilaChat(
                 today.hurting.forEach { append("\n– ").append(it) }
                 append("\n\nNext: ").append(today.nextStep)
             } else append("No day has been recorded yet.")
-            passages.firstOrNull()?.let { append("\n\nFrom ${it.sourceTitle}: ${it.content.take(400)}…") }
+            passages.firstOrNull()?.let { append("\n\nFrom ${it.sourceTitle}: ${SourceText.excerpt(it.content, question)}") }
         }
         return text to "Offline · $reason"
     }
 
     /**
-     * The chat may go to a cloud provider, so impulse and blocked-app records are deliberately
-     * left out of it. They stay on the phone.
+     * The chat may go to a cloud provider, so impulse, blocked-app, gym, food, step and weight
+     * records are deliberately left out of it. They stay on the phone.
      */
     private suspend fun systemPrompt(sources: String): String {
         val today = analyzer.today()?.first

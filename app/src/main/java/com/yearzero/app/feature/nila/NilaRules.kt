@@ -18,6 +18,7 @@ object NilaRules {
     private const val SLEEP_POOR = 6 * 60
     private const val LATE_LIMIT = 30
     private const val MIN_HISTORY = 3
+    private const val STEPS_GOOD = 8_000
 
     /**
      * [history] is earlier finished days, newest first. While the day is still running ([live]),
@@ -52,6 +53,19 @@ object NilaRules {
         if (day.topicsOverdue > 0) {
             if (!live) bad += "${count(day.topicsOverdue, "roadmap topic")} left undone."
             steps += 90 to "Do today's roadmap topic; ${count(day.topicsOverdue, "topic")} waiting."
+        }
+
+        // A day without training may be planned rest, so only what was logged is judged.
+        day.workoutMinutes?.let { good += "Trained for ${duration(it)}." }
+        day.steps?.takeIf { it >= STEPS_GOOD }?.let { good += "Walked $it steps." }
+        val clean = day.cleanMeals ?: 0
+        val junk = day.junkMeals ?: 0
+        when {
+            junk >= 2 -> {
+                bad += "$junk junk meals."
+                steps += 55 to "Make the next meal a clean, high-protein one."
+            }
+            clean >= 2 && junk == 0 -> good += "$clean clean meals and no junk."
         }
 
         day.lateMinutes?.takeIf { it >= LATE_LIMIT }?.let {

@@ -20,7 +20,6 @@ import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
@@ -41,11 +40,9 @@ class LearningRepository(
     private val wikipedia: WikipediaResearch,
     private val jobs: LearningJobs
 ) {
-    /** The logical day: at 00:30, before you've slept, it is still "today". */
-    suspend fun today(now: Long = System.currentTimeMillis()): LocalDate =
-        dayCycles.active()?.takeIf { !dayCycles.isStale(it, now) }?.logicalDate ?: dayCycles.logicalDateFor(now)
+    suspend fun today(now: Long = System.currentTimeMillis()): LocalDate = dayCycles.today(now)
 
-    private fun observeToday(): Flow<LocalDate> = dayCycles.observeActive().map { today() }.distinctUntilChanged()
+    private fun observeToday(): Flow<LocalDate> = dayCycles.observeToday()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeDueTopics(): Flow<List<RoadmapTopicEntity>> = observeToday().flatMapLatest { dao.observeDue(it) }
@@ -189,7 +186,7 @@ class LearningRepository(
         if (passages.isEmpty()) {
             "Study this topic from any source you trust, then write what you remember below.\n\nObjective: ${topic.objective}"
         } else {
-            "Objective: ${topic.objective}\n\n" + passages.take(3).mapIndexed { i, p -> "${p.content} [${i + 1}]" }.joinToString("\n\n")
+            "Objective: ${topic.objective}\n\n" + passages.take(3).mapIndexed { i, p -> "${SourceText.readable(p.content)} [${i + 1}]" }.joinToString("\n\n")
         }
 
     private fun offlinePractice(text: String): Pair<List<DraftCard>, List<DraftQuestion>> {

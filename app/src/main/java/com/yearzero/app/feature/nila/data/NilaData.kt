@@ -33,10 +33,15 @@ data class DailyLifeSummaryEntity(
     @ColumnInfo(name = "water_goal_ml") val waterGoalMl: Int = 2000,
     @ColumnInfo(name = "topics_done") val topicsDone: Int = 0,
     @ColumnInfo(name = "topics_overdue") val topicsOverdue: Int = 0,
-    @ColumnInfo(name = "berries") val berries: Int = 0
+    @ColumnInfo(name = "berries") val berries: Int = 0,
+    @ColumnInfo(name = "workout_minutes") val workoutMinutes: Int? = null,
+    /** Meal counts are null when no meal was logged. */
+    @ColumnInfo(name = "clean_meals") val cleanMeals: Int? = null,
+    @ColumnInfo(name = "junk_meals") val junkMeals: Int? = null,
+    @ColumnInfo(name = "steps") val steps: Int? = null
 )
 
-enum class BountySource { TOPIC, REVIEW, WATER, SLEEP, CLEAN_DAY }
+enum class BountySource { TOPIC, REVIEW, WATER, SLEEP, CLEAN_DAY, WORKOUT, MEAL }
 
 /** Berries (XP). [dedupeKey] makes sure one achievement pays only once. */
 @Entity(tableName = "bounty_events", indices = [Index(value = ["dedupe_key"], unique = true), Index("logical_date")])

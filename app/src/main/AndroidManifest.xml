@@ -23,6 +23,8 @@
 
     <!-- Learning research and the optional AI providers. feature/finance may not use it (enforced by a test). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional step counting with the phone's own sensor -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <application
         android:name=".YearZeroApplication"
@@ -99,6 +101,9 @@
             android:exported="false" />
         <receiver
             android:name=".feature.learning.StudyReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".feature.health.HealthReceiver"
             android:exported="false" />
     </application>
 </manifest>

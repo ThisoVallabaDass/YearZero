@@ -15,6 +15,7 @@ object Channels {
     const val SLEEP = "sleep_prompts"
     const val GUARDIAN_PAUSED = "guardian_paused"
     const val STUDY = "study_ping"
+    const val GYM = "gym_nudge"
 
     fun createAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -38,6 +39,9 @@ object Channels {
                 },
                 NotificationChannel(STUDY, "Daily topic", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Today's roadmap topic and cards due for review."
+                },
+                NotificationChannel(GYM, "Gym nudge", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "One reminder a day while your weekly workouts are unfinished."
                 }
             )
         )
@@ -51,6 +55,7 @@ object NotificationIds {
     const val SLEEP = 1004
     const val GUARDIAN_PAUSED = 1005
     const val STUDY = 1006
+    const val GYM = 1007
 }
 
 /** Tabs that notifications and popups can open. */
@@ -59,6 +64,8 @@ object OpenTab {
     const val DECK = "deck"
     const val VOYAGE = "voyage"
     const val DISCIPLINE = "discipline"
+    /** Gym & food, a sub-screen of Discipline. */
+    const val HEALTH = "discipline_health"
 
     fun intent(context: Context, tab: String): Intent =
         Intent(context, MainActivity::class.java)

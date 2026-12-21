@@ -17,12 +17,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.ui.icons.PirateIcons
 import com.yearzero.app.core.ui.motion.GlideNavBar
 import com.yearzero.app.core.ui.motion.GlideTab
 import com.yearzero.app.feature.deck.DeckScreen
 import com.yearzero.app.ui.discipline.AppLimitsScreen
 import com.yearzero.app.ui.discipline.DisciplineScreen
+import com.yearzero.app.ui.health.HealthScreen
+import com.yearzero.app.ui.health.WorkoutScreen
 import com.yearzero.app.ui.nila.AiSettingsScreen
 import com.yearzero.app.ui.nila.ChatScreen
 import com.yearzero.app.ui.nila.NilaScreen
@@ -46,6 +49,8 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
 
 private const val ROUTE_READINESS = "readiness"
 private const val ROUTE_APP_LIMITS = "app_limits"
+private const val ROUTE_HEALTH = OpenTab.HEALTH
+private const val ROUTE_WORKOUT = "discipline_workout"
 private const val ROUTE_NOTES = "nila_notes"
 private const val ROUTE_AI = "nila_ai"
 private const val ROUTE_CARDS = "voyage_cards"
@@ -75,7 +80,12 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
 
     LaunchedEffect(requestedTab) {
         val tab = requestedTab ?: return@LaunchedEffect
-        Destination.entries.firstOrNull { it.route == tab }?.let { navController.openTab(it.route) }
+        if (tab == OpenTab.HEALTH) {
+            navController.openTab(Destination.Discipline.route)
+            navController.navigate(ROUTE_HEALTH) { launchSingleTop = true }
+        } else {
+            Destination.entries.firstOrNull { it.route == tab }?.let { navController.openTab(it.route) }
+        }
         onTabRequestHandled()
     }
 
@@ -130,9 +140,17 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
             composable(Destination.Discipline.route) {
                 DisciplineScreen(
                     onOpenReadiness = { navController.navigate(ROUTE_READINESS) },
-                    onOpenAppLimits = { navController.navigate(ROUTE_APP_LIMITS) }
+                    onOpenAppLimits = { navController.navigate(ROUTE_APP_LIMITS) },
+                    onOpenHealth = { navController.navigate(ROUTE_HEALTH) }
                 )
             }
+            composable(ROUTE_HEALTH) {
+                HealthScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWorkout = { navController.navigate(ROUTE_WORKOUT) { launchSingleTop = true } }
+                )
+            }
+            composable(ROUTE_WORKOUT) { WorkoutScreen(onBack = { navController.popBackStack() }) }
             composable(ROUTE_READINESS) { ShipReadinessScreen(onBack = { navController.popBackStack() }) }
             composable(ROUTE_APP_LIMITS) { AppLimitsScreen(onBack = { navController.popBackStack() }) }
             composable(Destination.Vault.route) {

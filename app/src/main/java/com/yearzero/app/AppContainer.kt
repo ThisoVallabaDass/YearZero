@@ -9,6 +9,9 @@ import com.yearzero.app.core.security.SecretVault
 import com.yearzero.app.feature.daycycle.RoutineSettings
 import com.yearzero.app.feature.daycycle.SleepTracker
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
+import com.yearzero.app.feature.health.HealthRepository
+import com.yearzero.app.feature.health.HealthSettings
+import com.yearzero.app.feature.health.StepTracker
 import com.yearzero.app.feature.hydration.HydrationRepository
 import com.yearzero.app.feature.hydration.HydrationSettings
 import com.yearzero.app.feature.impulse.ImpulseRepository
@@ -76,11 +79,18 @@ class AppContainer(context: Context) {
         )
     }
 
+    // Health
+    val healthSettings: HealthSettings by lazy { HealthSettings(appContext) }
+    val health: HealthRepository by lazy {
+        HealthRepository(database.healthDao(), database.nilaDao(), dayCycleRepository, healthSettings, llm)
+    }
+    val stepTracker: StepTracker by lazy { StepTracker(appContext, health, appScope) }
+
     // Nila
     val lifeAnalyzer: LifeAnalyzer by lazy {
         LifeAnalyzer(
             database.nilaDao(), dayCycleRepository, routine, screenUsage, screenGuard, database.screenGuardDao(),
-            database.waterDao(), hydration, hydrationSettings, database.impulseDao(), learning
+            database.waterDao(), hydration, hydrationSettings, database.impulseDao(), learning, database.healthDao()
         )
     }
     val captainsLog: CaptainsLog by lazy { CaptainsLog(database.nilaDao(), learning) }

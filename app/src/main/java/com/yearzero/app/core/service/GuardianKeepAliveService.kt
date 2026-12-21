@@ -18,6 +18,7 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.notifications.Channels
 import com.yearzero.app.core.notifications.NotificationIds
 import com.yearzero.app.core.notifications.OpenTab
+import com.yearzero.app.feature.health.GymNudge
 import com.yearzero.app.feature.hydration.HydrationReceiver
 import com.yearzero.app.feature.hydration.HydrationScheduler
 import com.yearzero.app.feature.hydration.HydrationStatus
@@ -72,7 +73,9 @@ class GuardianKeepAliveService : Service() {
         scope.launch(Dispatchers.IO) {
             HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
+            GymNudge.ensureScheduled(this@GuardianKeepAliveService)
         }
+        container.stepTracker.start()
         refreshScreen()
     }
 
@@ -82,6 +85,7 @@ class GuardianKeepAliveService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(screenReceiver)
+        appContainer.stepTracker.stop()
         scope.cancel()
         super.onDestroy()
     }
@@ -92,8 +96,10 @@ class GuardianKeepAliveService : Service() {
             container.sleepTracker.onUnlock()
             HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
+            GymNudge.ensureScheduled(this@GuardianKeepAliveService)
             container.lifeAnalyzer.rollUp()
         }
+        container.stepTracker.start()
         refreshScreen()
     }
 

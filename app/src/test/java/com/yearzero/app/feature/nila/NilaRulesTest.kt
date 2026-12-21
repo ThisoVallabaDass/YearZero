@@ -55,8 +55,21 @@ class NilaRulesTest {
     }
 
     @Test
-    fun chatContextNeverMentionsImpulseOrBlockedApps() {
-        val text = NilaChat.describe(normal.copy(impulseEvents = 7, impulseLapses = 6, shieldHits = 9)).lowercase()
+    fun trainingAndFoodCountButAnUnloggedDayIsNotBlamed() {
+        val strong = NilaRules.judge(normal.copy(workoutMinutes = 45, cleanMeals = 3, junkMeals = 0, steps = 9_000), history, live = false)
+        listOf("Trained for 45m", "9000 steps", "3 clean meals").forEach { part -> assertTrue(part, strong.helping.any { part in it }) }
+        val junk = NilaRules.judge(normal.copy(cleanMeals = 1, junkMeals = 2), history, live = false)
+        assertTrue(junk.hurting.any { "2 junk meals" in it })
+        assertTrue(NilaRules.judge(normal, history, live = false).hurting.isEmpty())
+    }
+
+    @Test
+    fun chatContextNeverMentionsPrivateRecords() {
+        val day = normal.copy(
+            impulseEvents = 7, impulseLapses = 6, shieldHits = 9, workoutMinutes = 45, cleanMeals = 1, junkMeals = 2, steps = 9_000
+        )
+        assertEquals(NilaChat.describe(normal), NilaChat.describe(day))
+        val text = NilaChat.describe(day).lowercase()
         listOf("impulse", "urge", "block", "shield").forEach { assertFalse(it in text) }
     }
 }

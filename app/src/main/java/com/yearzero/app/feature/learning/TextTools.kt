@@ -70,6 +70,28 @@ object LexicalSearch {
     }
 }
 
+/** Makes stored source passages pleasant to read when they are shown without AI. */
+object SourceText {
+    private val HEADING = Regex("""={2,}[^=\n]+={2,}""")
+    private val SENTENCE_END = Regex("""(?<=[.!?])\s+""")
+
+    /** Drops wiki heading marks, and the half sentence an overlapping chunk starts with. */
+    fun readable(content: String): String {
+        val clean = content.replace(HEADING, " ").replace(Regex("""[ \t]+"""), " ").trim()
+        if (clean.firstOrNull()?.isLowerCase() != true) return clean
+        return clean.split(SENTENCE_END, limit = 2).getOrNull(1)?.trim() ?: clean
+    }
+
+    /** Starts at the first sentence that mentions something from [query]. */
+    fun excerpt(content: String, query: String, maxChars: Int = 400): String {
+        val sentences = readable(content).split(SENTENCE_END)
+        val wanted = LexicalSearch.terms(query).toSet()
+        val start = sentences.indexOfFirst { s -> LexicalSearch.terms(s).any { it in wanted } }.coerceAtLeast(0)
+        val text = sentences.drop(start).joinToString(" ")
+        return if (text.length <= maxChars) text else text.take(maxChars).substringBeforeLast(' ') + "…"
+    }
+}
+
 data class DraftCard(val question: String, val answer: String)
 
 data class DraftQuestion(

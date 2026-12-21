@@ -8,6 +8,11 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.yearzero.app.feature.daycycle.data.DayCycleDao
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
+import com.yearzero.app.feature.health.data.BodyMetricEntity
+import com.yearzero.app.feature.health.data.HealthDao
+import com.yearzero.app.feature.health.data.MealLogEntity
+import com.yearzero.app.feature.health.data.WorkoutSessionEntity
+import com.yearzero.app.feature.health.data.WorkoutSetEntity
 import com.yearzero.app.feature.hydration.data.WaterDao
 import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
 import com.yearzero.app.feature.impulse.data.ImpulseDao
@@ -54,11 +59,15 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         BountyEventEntity::class,
         CaptainNoteEntity::class,
         NilaThreadEntity::class,
-        NilaMessageEntity::class
+        NilaMessageEntity::class,
+        WorkoutSessionEntity::class,
+        WorkoutSetEntity::class,
+        MealLogEntity::class,
+        BodyMetricEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)]
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)]
 )
 @TypeConverters(Converters::class)
 abstract class YearZeroDatabase : RoomDatabase() {
@@ -68,6 +77,7 @@ abstract class YearZeroDatabase : RoomDatabase() {
     abstract fun impulseDao(): ImpulseDao
     abstract fun learningDao(): LearningDao
     abstract fun nilaDao(): NilaDao
+    abstract fun healthDao(): HealthDao
 
     companion object {
         const val NAME = "yearzero.db"

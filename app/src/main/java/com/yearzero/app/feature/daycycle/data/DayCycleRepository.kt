@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -27,6 +29,12 @@ class DayCycleRepository(
     suspend fun active(): DayCycleEntity? = dao.active()
 
     suspend fun byLogicalDate(date: LocalDate): DayCycleEntity? = dao.byLogicalDate(date.toString())
+
+    /** The logical day: at 00:30, before you've slept, it is still "today". Creates nothing. */
+    suspend fun today(now: Long = System.currentTimeMillis()): LocalDate =
+        dao.active()?.takeIf { !isStale(it, now) }?.logicalDate ?: logicalDateFor(now)
+
+    fun observeToday(): Flow<LocalDate> = dao.observeActive().map { today() }.distinctUntilChanged()
 
     /**
      * Records a wake-up. The logical date is the calendar date of the wake-up, so a cycle that

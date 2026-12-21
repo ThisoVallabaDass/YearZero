@@ -76,6 +76,7 @@ import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
 fun DisciplineScreen(
     onOpenReadiness: () -> Unit,
     onOpenAppLimits: () -> Unit,
+    onOpenHealth: () -> Unit,
     viewModel: DisciplineViewModel = viewModel(factory = DisciplineViewModel.Factory)
 ) {
     LifecycleResumeEffect(Unit) {
@@ -111,6 +112,11 @@ fun DisciplineScreen(
             )
         }
         item { ReadinessBanner(readiness, onOpenReadiness) }
+        item {
+            SectionCard(title = "Gym & food", subtitle = "Workouts, meals, weight and steps.") {
+                FilledTonalButton(onClick = onOpenHealth) { Text("Open gym & food") }
+            }
+        }
         item { SleepSection(cycles, routine, viewModel) }
         item { WaterSection(water, entries, waterConfig, viewModel) }
         item { ScreenSection(screen, shields) }
