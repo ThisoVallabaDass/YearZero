@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android can't express "plain HTTP only on my own network", which a local Ollama server needs.
+     core/network/Http.kt, the app's only HTTP client, enforces that rule instead. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

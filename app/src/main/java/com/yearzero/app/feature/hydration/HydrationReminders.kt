@@ -1,11 +1,9 @@
 package com.yearzero.app.feature.hydration
 
-import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,6 +13,8 @@ import com.yearzero.app.core.notifications.Channels
 import com.yearzero.app.core.notifications.NotificationIds
 import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.notifications.safeNotify
+import com.yearzero.app.core.service.PaymentPause
+import com.yearzero.app.core.time.Alarms
 import com.yearzero.app.core.time.Times
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,18 +25,12 @@ object HydrationScheduler {
     private const val REQUEST_TICK = 21
 
     fun scheduleAt(context: Context, atMillis: Long) {
-        val alarms = context.getSystemService(AlarmManager::class.java)
         val tick = PendingIntent.getBroadcast(
             context, REQUEST_TICK,
             Intent(context, HydrationReceiver::class.java).setAction(HydrationReceiver.ACTION_TICK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
-        if (exact) {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, tick)
-        } else {
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, tick)
-        }
+        Alarms.set(context, atMillis, tick)
     }
 
     /** Re-arms the alarm (after boot, update, or if it was missed). Safe to call often. */
@@ -130,7 +124,9 @@ object HydrationReminder {
 
         val ignoredBefore = cfg.ignoredCount
         container.hydrationSettings.setIgnoredCount(ignoredBefore + 1)
-        if (cfg.takeoverEnabled && HydrationPacer.shouldTakeover(status.behindMl, ignoredBefore)) {
+        // Never cover a payment app: a plain notification does the job until the payment is over.
+        val paying = PaymentPause.isInFront(container.screenUsage.events(now - 30 * Times.MINUTE, now))
+        if (cfg.takeoverEnabled && !paying && HydrationPacer.shouldTakeover(status.behindMl, ignoredBefore)) {
             HydrationNotifier.takeover(context, status)
         } else {
             HydrationNotifier.remind(context, status)

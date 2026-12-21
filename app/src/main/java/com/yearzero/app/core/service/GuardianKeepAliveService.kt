@@ -21,6 +21,7 @@ import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.feature.hydration.HydrationReceiver
 import com.yearzero.app.feature.hydration.HydrationScheduler
 import com.yearzero.app.feature.hydration.HydrationStatus
+import com.yearzero.app.feature.learning.StudyReminder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +69,10 @@ class GuardianKeepAliveService : Service() {
                 post()
             }
         }
-        scope.launch(Dispatchers.IO) { HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService) }
+        scope.launch(Dispatchers.IO) {
+            HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
+            StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
+        }
         refreshScreen()
     }
 
@@ -87,6 +91,8 @@ class GuardianKeepAliveService : Service() {
         scope.launch(Dispatchers.IO) {
             container.sleepTracker.onUnlock()
             HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
+            StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
+            container.lifeAnalyzer.rollUp()
         }
         refreshScreen()
     }

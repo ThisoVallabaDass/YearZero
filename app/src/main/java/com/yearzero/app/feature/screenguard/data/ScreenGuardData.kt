@@ -49,4 +49,10 @@ interface ScreenGuardDao {
 
     @Query("SELECT COUNT(*) FROM shield_events WHERE occurred_at_millis >= :fromMillis")
     fun observeShieldCountSince(fromMillis: Long): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM shield_events WHERE occurred_at_millis >= :from AND occurred_at_millis < :to")
+    suspend fun shieldCount(from: Long, to: Long): Int
+
+    @Query("SELECT * FROM app_restriction_rules")
+    suspend fun rules(): List<AppRestrictionRuleEntity>
 }

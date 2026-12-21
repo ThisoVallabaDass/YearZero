@@ -14,6 +14,8 @@ import com.yearzero.app.core.time.Times
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.WakeResult
 import com.yearzero.app.feature.hydration.HydrationStatus
+import com.yearzero.app.feature.learning.data.RoadmapTopicEntity
+import com.yearzero.app.feature.nila.Verdict
 import com.yearzero.app.feature.screenguard.ScreenSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +40,15 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
     val cleanStreak: StateFlow<Int> = c.impulse.observeCleanStreakDays()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
+    val dueTopics: StateFlow<List<RoadmapTopicEntity>> = c.learning.observeDueTopics()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val bounty: StateFlow<Int> = c.database.nilaDao().observeBounty()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _verdict = MutableStateFlow<Verdict?>(null)
+    val verdict: StateFlow<Verdict?> = _verdict.asStateFlow()
+
     private val _screen = MutableStateFlow<ScreenSummary?>(null)
     val screen: StateFlow<ScreenSummary?> = _screen.asStateFlow()
 
@@ -57,6 +68,7 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
                     ?: Times.startOfDay(now)
                 usage.summary(from, now)
             } else null
+            _verdict.value = c.lifeAnalyzer.today()?.second
         }
     }
 

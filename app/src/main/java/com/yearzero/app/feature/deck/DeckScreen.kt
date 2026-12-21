@@ -42,6 +42,8 @@ import com.yearzero.app.feature.daycycle.data.sleptMillis
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
 import com.yearzero.app.feature.hydration.WaterBlue
+import com.yearzero.app.feature.learning.data.RoadmapTopicEntity
+import com.yearzero.app.feature.nila.Verdict
 import com.yearzero.app.feature.screenguard.ScreenSummary
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -50,6 +52,8 @@ import java.time.format.FormatStyle
 fun DeckScreen(
     onOpenReadiness: () -> Unit,
     onOpenDiscipline: () -> Unit,
+    onOpenTopic: (Long) -> Unit,
+    onOpenNila: () -> Unit,
     viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory)
 ) {
     LifecycleResumeEffect(Unit) {
@@ -61,6 +65,9 @@ fun DeckScreen(
     val streak by viewModel.cleanStreak.collectAsStateWithLifecycle()
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val missing by viewModel.missingPermissions.collectAsStateWithLifecycle()
+    val dueTopics by viewModel.dueTopics.collectAsStateWithLifecycle()
+    val bounty by viewModel.bounty.collectAsStateWithLifecycle()
+    val verdict by viewModel.verdict.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -78,6 +85,11 @@ fun DeckScreen(
                     streak = streak,
                     screen = screen,
                     missingPermissions = missing,
+                    dueTopics = dueTopics,
+                    bounty = bounty,
+                    verdict = verdict,
+                    onOpenTopic = onOpenTopic,
+                    onOpenNila = onOpenNila,
                     onWakeUp = viewModel::wakeUpNow,
                     onLogWater = viewModel::logWater,
                     onOpenReadiness = onOpenReadiness,
@@ -96,6 +108,11 @@ private fun DeckContent(
     streak: Int,
     screen: ScreenSummary?,
     missingPermissions: Int,
+    dueTopics: List<RoadmapTopicEntity>,
+    bounty: Int,
+    verdict: Verdict?,
+    onOpenTopic: (Long) -> Unit,
+    onOpenNila: () -> Unit,
     onWakeUp: () -> Unit,
     onLogWater: (Int) -> Unit,
     onOpenReadiness: () -> Unit,
@@ -179,11 +196,18 @@ private fun DeckContent(
             }
         }
 
-        Text(
-            "Roadmap topic, Berries and Nila's daily verdict join the Deck as those modules are built.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        dueTopics.firstOrNull()?.let { topic ->
+            SectionCard(
+                title = "Day ${topic.dayNumber}: ${topic.title}",
+                subtitle = if (dueTopics.size > 1) "${dueTopics.size} topics waiting" else "Today's topic",
+                modifier = Modifier.clickable { onOpenTopic(topic.id) }
+            ) { Text(topic.objective) }
+        }
+
+        SectionCard(title = verdict?.headline ?: "Nila is watching", modifier = Modifier.clickable(onClick = onOpenNila)) {
+            verdict?.let { Text("Next: ${it.nextStep}") }
+            Text("Bounty: $bounty berries", color = MaterialTheme.colorScheme.secondary)
+        }
         Spacer(Modifier.height(8.dp))
     }
 }

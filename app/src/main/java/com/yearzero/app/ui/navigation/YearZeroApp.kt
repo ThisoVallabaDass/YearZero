@@ -8,20 +8,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.yearzero.app.core.ui.icons.PirateIcons
 import com.yearzero.app.core.ui.motion.GlideNavBar
 import com.yearzero.app.core.ui.motion.GlideTab
 import com.yearzero.app.feature.deck.DeckScreen
 import com.yearzero.app.ui.discipline.AppLimitsScreen
 import com.yearzero.app.ui.discipline.DisciplineScreen
+import com.yearzero.app.ui.nila.AiSettingsScreen
+import com.yearzero.app.ui.nila.ChatScreen
+import com.yearzero.app.ui.nila.NilaScreen
+import com.yearzero.app.ui.nila.NoteScreen
+import com.yearzero.app.ui.nila.NotesScreen
 import com.yearzero.app.ui.placeholder.ComingAboard
 import com.yearzero.app.ui.readiness.ShipReadinessScreen
+import com.yearzero.app.ui.voyage.CardsScreen
+import com.yearzero.app.ui.voyage.RoadmapScreen
+import com.yearzero.app.ui.voyage.TopicScreen
+import com.yearzero.app.ui.voyage.VoyageScreen
 
 /** The five One Piece tabs (Architecture.md section 6). */
 enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -34,11 +46,17 @@ enum class Destination(val route: String, val label: String, val icon: ImageVect
 
 private const val ROUTE_READINESS = "readiness"
 private const val ROUTE_APP_LIMITS = "app_limits"
+private const val ROUTE_NOTES = "nila_notes"
+private const val ROUTE_AI = "nila_ai"
+private const val ROUTE_CARDS = "voyage_cards"
+
+private val ID_ARGUMENT = listOf(navArgument("id") { type = NavType.LongType })
+private fun NavBackStackEntry.id(): Long = arguments?.getLong("id") ?: 0L
 
 /** Sub-screens highlight the tab they belong to. */
 private fun tabFor(route: String?): Destination = when (route) {
     ROUTE_READINESS, ROUTE_APP_LIMITS -> Destination.Discipline
-    else -> Destination.entries.firstOrNull { it.route == route } ?: Destination.Deck
+    else -> Destination.entries.firstOrNull { route == it.route || route?.startsWith(it.route + "_") == true } ?: Destination.Deck
 }
 
 private fun NavHostController.openTab(route: String) {
@@ -79,37 +97,36 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
             composable(Destination.Deck.route) {
                 DeckScreen(
                     onOpenReadiness = { navController.navigate(ROUTE_READINESS) },
-                    onOpenDiscipline = { navController.openTab(Destination.Discipline.route) }
+                    onOpenDiscipline = { navController.openTab(Destination.Discipline.route) },
+                    onOpenTopic = { navController.navigate("voyage_topic/$it") },
+                    onOpenNila = { navController.openTab(Destination.Nila.route) }
                 )
             }
             composable(Destination.Nila.route) {
-                ComingAboard(
-                    title = "Nila",
-                    tagline = "Den Den Mushi: your first mate who learns your patterns.",
-                    icon = PirateIcons.SnailPhone,
-                    eta = "Build days 5–6",
-                    items = listOf(
-                        "Daily verdict: what helped you grow vs. what wasted your time",
-                        "Multi-thread AI chat (Ollama first, free tiers as fallback)",
-                        "Captain's Log notes",
-                        "AI provider keys, stored in the encrypted vault"
-                    )
+                NilaScreen(
+                    onOpenThread = { navController.navigate("nila_chat/$it") },
+                    onOpenNotes = { navController.navigate(ROUTE_NOTES) },
+                    onOpenAi = { navController.navigate(ROUTE_AI) }
                 )
             }
+            composable("nila_chat/{id}", ID_ARGUMENT) { ChatScreen(it.id(), onBack = { navController.popBackStack() }) }
+            composable(ROUTE_NOTES) {
+                NotesScreen(onBack = { navController.popBackStack() }, onOpenNote = { navController.navigate("nila_note/$it") })
+            }
+            composable("nila_note/{id}", ID_ARGUMENT) { NoteScreen(it.id(), onBack = { navController.popBackStack() }) }
+            composable(ROUTE_AI) { AiSettingsScreen(onBack = { navController.popBackStack() }) }
             composable(Destination.Voyage.route) {
-                ComingAboard(
-                    title = "Voyage",
-                    tagline = "Treasure Map: dated learning roadmaps across the Grand Line.",
-                    icon = PirateIcons.TreasureMap,
-                    eta = "Build days 5–6 (library: days 9–10)",
-                    items = listOf(
-                        "Goal + start date → researched day-by-day roadmap",
-                        "Daily topic ping, completed only after a recall check",
-                        "Vivre Cards (flashcards) and Three Swords (quizzes)",
-                        "Streaks, Berries XP and spaced review"
-                    )
+                VoyageScreen(
+                    onOpenRoadmap = { navController.navigate("voyage_roadmap/$it") },
+                    onOpenTopic = { navController.navigate("voyage_topic/$it") },
+                    onOpenCards = { navController.navigate(ROUTE_CARDS) }
                 )
             }
+            composable("voyage_roadmap/{id}", ID_ARGUMENT) {
+                RoadmapScreen(it.id(), onBack = { navController.popBackStack() }, onOpenTopic = { id -> navController.navigate("voyage_topic/$id") })
+            }
+            composable("voyage_topic/{id}", ID_ARGUMENT) { TopicScreen(it.id(), onBack = { navController.popBackStack() }) }
+            composable(ROUTE_CARDS) { CardsScreen(onBack = { navController.popBackStack() }) }
             composable(Destination.Discipline.route) {
                 DisciplineScreen(
                     onOpenReadiness = { navController.navigate(ROUTE_READINESS) },

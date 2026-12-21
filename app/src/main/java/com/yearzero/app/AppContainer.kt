@@ -3,6 +3,8 @@ package com.yearzero.app
 import android.content.Context
 import com.yearzero.app.core.data.SettingsStore
 import com.yearzero.app.core.database.YearZeroDatabase
+import com.yearzero.app.core.network.AiSettings
+import com.yearzero.app.core.network.LlmRouter
 import com.yearzero.app.core.security.SecretVault
 import com.yearzero.app.feature.daycycle.RoutineSettings
 import com.yearzero.app.feature.daycycle.SleepTracker
@@ -11,8 +13,18 @@ import com.yearzero.app.feature.hydration.HydrationRepository
 import com.yearzero.app.feature.hydration.HydrationSettings
 import com.yearzero.app.feature.impulse.ImpulseRepository
 import com.yearzero.app.feature.impulse.ImpulseSettings
+import com.yearzero.app.feature.learning.LearningRepository
+import com.yearzero.app.feature.learning.StudySettings
+import com.yearzero.app.feature.learning.WikipediaResearch
+import com.yearzero.app.feature.learning.WorkManagerLearningJobs
+import com.yearzero.app.feature.nila.CaptainsLog
+import com.yearzero.app.feature.nila.LifeAnalyzer
+import com.yearzero.app.feature.nila.NilaChat
 import com.yearzero.app.feature.screenguard.ScreenGuardRepository
 import com.yearzero.app.feature.screenguard.ScreenUsageReader
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency injection (Architecture.md principle 1). One instance lives in
@@ -20,6 +32,9 @@ import com.yearzero.app.feature.screenguard.ScreenUsageReader
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+
+    /** For work that must finish even if the screen that started it is closed. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: YearZeroDatabase by lazy { YearZeroDatabase.build(appContext) }
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
@@ -48,4 +63,26 @@ class AppContainer(context: Context) {
         val installedAt = appContext.packageManager.getPackageInfo(appContext.packageName, 0).firstInstallTime
         ImpulseRepository(database.impulseDao(), dayCycleRepository, installedAt)
     }
+
+    // AI
+    val aiSettings: AiSettings by lazy { AiSettings(appContext, secretVault) }
+    val llm: LlmRouter by lazy { LlmRouter(aiSettings) }
+
+    // Learning
+    val studySettings: StudySettings by lazy { StudySettings(appContext) }
+    val learning: LearningRepository by lazy {
+        LearningRepository(
+            database.learningDao(), database.nilaDao(), dayCycleRepository, llm, WikipediaResearch(), WorkManagerLearningJobs(appContext)
+        )
+    }
+
+    // Nila
+    val lifeAnalyzer: LifeAnalyzer by lazy {
+        LifeAnalyzer(
+            database.nilaDao(), dayCycleRepository, routine, screenUsage, screenGuard, database.screenGuardDao(),
+            database.waterDao(), hydration, hydrationSettings, database.impulseDao(), learning
+        )
+    }
+    val captainsLog: CaptainsLog by lazy { CaptainsLog(database.nilaDao(), learning) }
+    val nilaChat: NilaChat by lazy { NilaChat(database.nilaDao(), lifeAnalyzer, learning, llm) }
 }

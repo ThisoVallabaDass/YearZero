@@ -49,6 +49,12 @@ interface ImpulseDao {
     @Query("SELECT COUNT(*) FROM impulse_events WHERE occurred_at_millis >= :fromMillis")
     fun observeCountSince(fromMillis: Long): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM impulse_events WHERE occurred_at_millis >= :from AND occurred_at_millis < :to")
+    suspend fun count(from: Long, to: Long): Int
+
+    @Query("SELECT COUNT(*) FROM impulse_events WHERE occurred_at_millis >= :from AND occurred_at_millis < :to AND outcome IN ('CONTINUED', 'REDIRECTED')")
+    suspend fun lapses(from: Long, to: Long): Int
+
     @Query("SELECT * FROM trigger_keywords ORDER BY phrase")
     fun observeKeywords(): Flow<List<TriggerKeywordEntity>>
 

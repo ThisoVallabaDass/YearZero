@@ -1,0 +1,102 @@
+package com.yearzero.app.ui.nila
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.yearzero.app.AppContainer
+import com.yearzero.app.appContainer
+import com.yearzero.app.core.network.AiConfig
+import com.yearzero.app.core.network.AiProvider
+import com.yearzero.app.core.network.LlmException
+import com.yearzero.app.core.network.LlmMessage
+import com.yearzero.app.feature.nila.Verdict
+import com.yearzero.app.feature.nila.data.CaptainNoteEntity
+import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
+import com.yearzero.app.feature.nila.data.NilaThreadEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class JudgedDay(val day: DailyLifeSummaryEntity, val verdict: Verdict)
+
+/** Shared by the Nila tab, chat, Captain's Log and AI settings. */
+class NilaViewModel(private val c: AppContainer) : ViewModel() {
+    private fun <T> Flow<T>.state(initial: T): StateFlow<T> = stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+    val ai = c.aiSettings.config.state(AiConfig())
+    val threads = c.nilaChat.observeThreads().state(emptyList<NilaThreadEntity>())
+    val notes = c.captainsLog.observe().state(emptyList<CaptainNoteEntity>())
+
+    private val _today = MutableStateFlow<JudgedDay?>(null)
+    val today: StateFlow<JudgedDay?> = _today.asStateFlow()
+
+    private val _past = MutableStateFlow<List<JudgedDay>>(emptyList())
+    val past: StateFlow<List<JudgedDay>> = _past.asStateFlow()
+
+    /** The thread Nila is currently answering in. */
+    private val _thinkingIn = MutableStateFlow<Long?>(null)
+    val thinkingIn: StateFlow<Long?> = _thinkingIn.asStateFlow()
+
+    private val _testResult = MutableStateFlow<String?>(null)
+    val testResult: StateFlow<String?> = _testResult.asStateFlow()
+
+    fun refresh() = io {
+        c.lifeAnalyzer.rollUp()
+        _today.value = c.lifeAnalyzer.today()?.let { (day, verdict) -> JudgedDay(day, verdict) }
+        _past.value = c.database.nilaDao().recentSummaries(7).map { JudgedDay(it, c.lifeAnalyzer.verdictFor(it)) }
+    }
+
+    // Chat
+    fun messages(threadId: Long) = c.nilaChat.observeMessages(threadId)
+    fun deleteThread(id: Long) = io { c.nilaChat.deleteThread(id) }
+    suspend fun startThread(text: String): Long = withContext(Dispatchers.IO) { c.nilaChat.startThread(text) }
+
+    fun send(threadId: Long, text: String) {
+        if (_thinkingIn.value != null) return
+        _thinkingIn.value = threadId
+        c.appScope.launch {
+            try {
+                c.nilaChat.send(threadId, text)
+            } finally {
+                _thinkingIn.value = null
+            }
+        }
+    }
+
+    // Captain's Log
+    suspend fun note(id: Long): CaptainNoteEntity? = c.captainsLog.note(id)
+    suspend fun saveNote(id: Long?, title: String, body: String): Long? = withContext(Dispatchers.IO) { c.captainsLog.save(id, title, body) }
+    fun deleteNote(id: Long) = io { c.captainsLog.delete(id) }
+
+    // AI settings
+    fun setProvider(p: AiProvider?) = io { c.aiSettings.setProvider(p) }
+    fun setOllamaUrl(url: String) = io { c.aiSettings.setOllamaUrl(url) }
+    fun setModel(p: AiProvider, model: String) = io { c.aiSettings.setModel(p, model) }
+    fun setKey(p: AiProvider, key: String) = io { c.aiSettings.setKey(p, key) }
+
+    fun testAi() = io {
+        _testResult.value = "Calling…"
+        _testResult.value = try {
+            val reply = c.llm.chat("Reply with one short sentence.", listOf(LlmMessage(true, "Say hello to your captain.")), maxTokens = 100)
+            "${reply.provider.label} (${reply.model}): ${reply.text}"
+        } catch (e: LlmException) {
+            e.message
+        }
+    }
+
+    private fun io(block: suspend () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) { block() }
+    }
+
+    companion object {
+        val Factory = viewModelFactory { initializer { NilaViewModel(this[APPLICATION_KEY]!!.appContainer) } }
+    }
+}

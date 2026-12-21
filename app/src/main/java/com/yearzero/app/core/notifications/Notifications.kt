@@ -13,6 +13,8 @@ object Channels {
     const val HYDRATION = "hydration_reminders"
     const val TAKEOVER = "hydration_takeover"
     const val SLEEP = "sleep_prompts"
+    const val GUARDIAN_PAUSED = "guardian_paused"
+    const val STUDY = "study_ping"
 
     fun createAll(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -30,6 +32,12 @@ object Channels {
                 },
                 NotificationChannel(SLEEP, "Sleep check-in", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Morning prompt to confirm how long you slept."
+                },
+                NotificationChannel(GUARDIAN_PAUSED, "Guardian paused", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Reminder to turn the Guardian back on after a payment."
+                },
+                NotificationChannel(STUDY, "Daily topic", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Today's roadmap topic and cards due for review."
                 }
             )
         )
@@ -41,6 +49,8 @@ object NotificationIds {
     const val HYDRATION = 1002
     const val TAKEOVER = 1003
     const val SLEEP = 1004
+    const val GUARDIAN_PAUSED = 1005
+    const val STUDY = 1006
 }
 
 /** Tabs that notifications and popups can open. */

@@ -13,6 +13,20 @@ import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
 import com.yearzero.app.feature.impulse.data.ImpulseDao
 import com.yearzero.app.feature.impulse.data.ImpulseEventEntity
 import com.yearzero.app.feature.impulse.data.TriggerKeywordEntity
+import com.yearzero.app.feature.learning.data.FlashcardEntity
+import com.yearzero.app.feature.learning.data.KnowledgeChunkEntity
+import com.yearzero.app.feature.learning.data.KnowledgeChunkFts
+import com.yearzero.app.feature.learning.data.LearningDao
+import com.yearzero.app.feature.learning.data.LearningRoadmapEntity
+import com.yearzero.app.feature.learning.data.QuizQuestionEntity
+import com.yearzero.app.feature.learning.data.RoadmapTopicEntity
+import com.yearzero.app.feature.learning.data.WeakConceptEntity
+import com.yearzero.app.feature.nila.data.BountyEventEntity
+import com.yearzero.app.feature.nila.data.CaptainNoteEntity
+import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
+import com.yearzero.app.feature.nila.data.NilaDao
+import com.yearzero.app.feature.nila.data.NilaMessageEntity
+import com.yearzero.app.feature.nila.data.NilaThreadEntity
 import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
 import com.yearzero.app.feature.screenguard.data.ScreenGuardDao
 import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
@@ -28,11 +42,23 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         AppRestrictionRuleEntity::class,
         ShieldEventEntity::class,
         ImpulseEventEntity::class,
-        TriggerKeywordEntity::class
+        TriggerKeywordEntity::class,
+        LearningRoadmapEntity::class,
+        RoadmapTopicEntity::class,
+        FlashcardEntity::class,
+        QuizQuestionEntity::class,
+        WeakConceptEntity::class,
+        KnowledgeChunkEntity::class,
+        KnowledgeChunkFts::class,
+        DailyLifeSummaryEntity::class,
+        BountyEventEntity::class,
+        CaptainNoteEntity::class,
+        NilaThreadEntity::class,
+        NilaMessageEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)]
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)]
 )
 @TypeConverters(Converters::class)
 abstract class YearZeroDatabase : RoomDatabase() {
@@ -40,6 +66,8 @@ abstract class YearZeroDatabase : RoomDatabase() {
     abstract fun waterDao(): WaterDao
     abstract fun screenGuardDao(): ScreenGuardDao
     abstract fun impulseDao(): ImpulseDao
+    abstract fun learningDao(): LearningDao
+    abstract fun nilaDao(): NilaDao
 
     companion object {
         const val NAME = "yearzero.db"
