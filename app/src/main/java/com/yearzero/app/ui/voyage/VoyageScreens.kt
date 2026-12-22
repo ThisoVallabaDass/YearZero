@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +55,8 @@ import com.yearzero.app.core.ui.components.TimeInputDialog
 import com.yearzero.app.feature.learning.LearningRepository
 import com.yearzero.app.feature.learning.QuizResult
 import com.yearzero.app.feature.learning.RoadmapPlanner
+import com.yearzero.app.feature.learning.SourceText
+import com.yearzero.app.feature.learning.data.KnowledgeChunkEntity
 import com.yearzero.app.feature.learning.data.LearningRoadmapEntity
 import com.yearzero.app.feature.learning.data.LessonState
 import com.yearzero.app.feature.learning.data.QuizQuestionEntity
@@ -63,6 +67,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val ListPadding = PaddingValues(20.dp)
@@ -81,6 +86,7 @@ fun VoyageScreen(
     onOpenRoadmap: (Long) -> Unit,
     onOpenTopic: (Long) -> Unit,
     onOpenCards: () -> Unit,
+    onOpenSearch: () -> Unit,
     viewModel: VoyageViewModel = viewModel(factory = VoyageViewModel.Factory)
 ) {
     val roadmaps by viewModel.roadmaps.collectAsStateWithLifecycle()
@@ -110,7 +116,12 @@ fun VoyageScreen(
             }
         }
         if (cards.isNotEmpty()) item { Button(onClick = onOpenCards, Modifier.fillMaxWidth()) { Text("Review ${cards.size} Vivre Cards") } }
-        item { Button(onClick = { creating = true }, Modifier.fillMaxWidth()) { Text("New roadmap") } }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { creating = true }, Modifier.weight(1f)) { Text("New roadmap") }
+                FilledTonalButton(onClick = onOpenSearch, Modifier.weight(1f)) { Text("Search notes") }
+            }
+        }
         items(roadmaps, key = { it.id }) { r ->
             SectionCard(r.title, Modifier.clickable { onOpenRoadmap(r.id) }, subtitle = "${r.days} days from ${r.startDate.pretty()}") {
                 RoadmapStatusLine(r)
@@ -327,6 +338,41 @@ fun CardsScreen(onBack: () -> Unit, viewModel: VoyageViewModel = viewModel(facto
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         FilledTonalButton(onClick = { viewModel.review(card, false) }) { Text("Forgot") }
                         Button(onClick = { viewModel.review(card, true) }) { Text("Remembered") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Searches the Captain's Log and saved research pages, all on the phone. */
+@Composable
+fun KnowledgeSearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit, viewModel: VoyageViewModel = viewModel(factory = VoyageViewModel.Factory)) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<KnowledgeChunkEntity>?>(null) }
+    val uri = LocalUriHandler.current
+    LaunchedEffect(query) {
+        if (query.isBlank()) { results = null; return@LaunchedEffect }
+        delay(250) // Wait for a pause in typing.
+        results = viewModel.search(query)
+    }
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { BackTitle("Search notes", onBack) }
+        item {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Your notes, recalls and research pages") })
+        }
+        val found = results
+        when {
+            found == null -> item { Text("Nothing leaves the phone: this searches what YearZero has already saved.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            found.isEmpty() -> item { Text("No matches. Try a different word.") }
+            else -> items(found, key = { it.id }) { chunk ->
+                SectionCard(chunk.sourceTitle) {
+                    Text(SourceText.excerpt(chunk.content, query))
+                    val noteId = chunk.noteId
+                    when {
+                        noteId != null -> TextButton(onClick = { onOpenNote(noteId) }) { Text("Open note") }
+                        chunk.sourceUrl.startsWith("https://") -> TextButton(onClick = { uri.openUri(chunk.sourceUrl) }) { Text("Open source") }
                     }
                 }
             }

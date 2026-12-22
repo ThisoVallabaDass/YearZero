@@ -11,6 +11,7 @@ import com.yearzero.app.feature.daycycle.SleepTracker
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
 import com.yearzero.app.feature.finance.FinancePreferences
 import com.yearzero.app.feature.finance.FinanceRepository
+import com.yearzero.app.feature.finance.FoodSignal
 import com.yearzero.app.feature.finance.backup.BackupRepository
 import com.yearzero.app.feature.finance.capture.CaptureProcessor
 import com.yearzero.app.feature.finance.capture.CaptureRepository
@@ -99,12 +100,14 @@ class AppContainer(context: Context) {
     val captureProcessor: CaptureProcessor by lazy { CaptureProcessor(appContext, finance, capture, financePreferences) }
     val financeBackup: BackupRepository by lazy { BackupRepository(database, financePreferences) }
     val vaultLock: VaultLock by lazy { VaultLock(secretVault) }
+    /** The only window Health and Nila have into the Vault: meal times, no amounts. */
+    val foodSignal: FoodSignal by lazy { FoodSignal(database.transactions()) }
 
     // Nila
     val lifeAnalyzer: LifeAnalyzer by lazy {
         LifeAnalyzer(
             database.nilaDao(), dayCycleRepository, routine, screenUsage, screenGuard, database.screenGuardDao(),
-            database.waterDao(), hydration, hydrationSettings, database.impulseDao(), learning, database.healthDao()
+            database.waterDao(), hydration, hydrationSettings, database.impulseDao(), learning, database.healthDao(), foodSignal
         )
     }
     val captainsLog: CaptainsLog by lazy { CaptainsLog(database.nilaDao(), learning) }

@@ -46,6 +46,7 @@ import com.yearzero.app.ui.vault.ReviewScreen
 import com.yearzero.app.ui.vault.VaultHomeScreen
 import com.yearzero.app.ui.vault.VaultRoute
 import com.yearzero.app.ui.voyage.CardsScreen
+import com.yearzero.app.ui.voyage.KnowledgeSearchScreen
 import com.yearzero.app.ui.voyage.RoadmapScreen
 import com.yearzero.app.ui.voyage.TopicScreen
 import com.yearzero.app.ui.voyage.VoyageScreen
@@ -66,6 +67,7 @@ private const val ROUTE_WORKOUT = "discipline_workout"
 private const val ROUTE_NOTES = "nila_notes"
 private const val ROUTE_AI = "nila_ai"
 private const val ROUTE_CARDS = "voyage_cards"
+private const val ROUTE_SEARCH = "voyage_search"
 const val ROUTE_VAULT_ADD = "vault_add"
 const val ROUTE_VAULT_ACCOUNTS = "vault_accounts"
 const val ROUTE_VAULT_CAPTURE = "vault_capture"
@@ -152,8 +154,12 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
                 VoyageScreen(
                     onOpenRoadmap = { navController.navigate("voyage_roadmap/$it") },
                     onOpenTopic = { navController.navigate("voyage_topic/$it") },
-                    onOpenCards = { navController.navigate(ROUTE_CARDS) }
+                    onOpenCards = { navController.navigate(ROUTE_CARDS) },
+                    onOpenSearch = { navController.navigate(ROUTE_SEARCH) }
                 )
+            }
+            composable(ROUTE_SEARCH) {
+                KnowledgeSearchScreen(onBack = { navController.popBackStack() }, onOpenNote = { navController.navigate("nila_note/$it") })
             }
             composable("voyage_roadmap/{id}", ID_ARGUMENT) {
                 RoadmapScreen(it.id(), onBack = { navController.popBackStack() }, onOpenTopic = { id -> navController.navigate("voyage_topic/$id") })

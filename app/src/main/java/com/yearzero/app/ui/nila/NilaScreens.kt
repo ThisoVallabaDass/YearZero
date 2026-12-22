@@ -1,14 +1,20 @@
 package com.yearzero.app.ui.nila
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,7 +41,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,9 +56,13 @@ import com.yearzero.app.core.network.AiMode
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
 import com.yearzero.app.core.ui.components.StatRow
+import com.yearzero.app.core.ui.theme.PirateColors
 import com.yearzero.app.feature.nila.NilaRules
 import com.yearzero.app.feature.nila.Verdict
+import com.yearzero.app.feature.nila.data.DayBerries
 import com.yearzero.app.ui.voyage.BackTitle
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 private val ListPadding = PaddingValues(20.dp)
@@ -65,6 +82,8 @@ fun NilaScreen(
     val past by viewModel.past.collectAsStateWithLifecycle()
     val threads by viewModel.threads.collectAsStateWithLifecycle()
     val ai by viewModel.ai.collectAsStateWithLifecycle()
+    val bounty by viewModel.bounty.collectAsStateWithLifecycle()
+    val berryWeek by viewModel.berryWeek.collectAsStateWithLifecycle()
     var question by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -83,6 +102,7 @@ fun NilaScreen(
                 } else Text("Start your day on the Deck tab.")
             }
         }
+        if (berryWeek.isNotEmpty()) item { BountyWeek(berryWeek, bounty) }
         item {
             SectionCard("Den Den Mushi", subtitle = "AI mode: ${ai.mode.label}") {
                 if (ai.mode == AiMode.CONNECTED) Text("Your current message may be sent to a cloud AI. Saved life records, notes and chat history stay local.", style = MaterialTheme.typography.bodySmall)
@@ -110,6 +130,58 @@ fun NilaScreen(
         }
         items(past, key = { it.day.logicalDate.toString() }) { p ->
             SectionCard(p.verdict.headline, subtitle = p.day.logicalDate.toString()) { VerdictLines(p.verdict, nextStep = false) }
+        }
+    }
+}
+
+/** Darker than the theme gold so bars reach 3:1 on the light card; the theme gold already does on the dark one. */
+private val BerryGoldOnParchment = Color(0xFF9C732A)
+
+/** Seven days of berries, oldest first. Only the chosen day shows its number; tap a column to choose it. */
+@Composable
+private fun BountyWeek(week: List<DayBerries>, total: Int) {
+    var selected by remember(week.last().date) { mutableIntStateOf(week.lastIndex) }
+    val bar = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) PirateColors.AntiqueGold else BerryGoldOnParchment
+    val max = week.maxOf { it.berries }.coerceAtLeast(1)
+    val dayName = { d: DayBerries ->
+        if (d.date == week.last().date) "Today" else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    }
+    SectionCard("Bounty", subtitle = "${week.sumOf { it.berries }} berries this week · $total in all") {
+        Row(
+            Modifier.fillMaxWidth().height(112.dp).semantics {
+                contentDescription = "Berries per day: " + week.joinToString { "${dayName(it)} ${it.berries}" }
+            },
+            verticalAlignment = Alignment.Bottom
+        ) {
+            week.forEachIndexed { i, day ->
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable { selected = i },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Text(
+                        if (i == selected) day.berries.toString() else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Box(
+                        Modifier.width(20.dp).fillMaxHeight(day.berries.toFloat() / max)
+                            .background(bar, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth()) {
+            week.forEachIndexed { i, day ->
+                Text(
+                    dayName(day),
+                    Modifier.weight(1f).clickable { selected = i },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (i == selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

@@ -38,7 +38,9 @@ data class DailyLifeSummaryEntity(
     /** Meal counts are null when no meal was logged. */
     @ColumnInfo(name = "clean_meals") val cleanMeals: Int? = null,
     @ColumnInfo(name = "junk_meals") val junkMeals: Int? = null,
-    @ColumnInfo(name = "steps") val steps: Int? = null
+    @ColumnInfo(name = "steps") val steps: Int? = null,
+    /** Meals bought out, from the Vault's Food category; null while the Vault is empty. */
+    @ColumnInfo(name = "meals_bought") val mealsBought: Int? = null
 )
 
 enum class BountySource { TOPIC, REVIEW, WATER, SLEEP, CLEAN_DAY, WORKOUT, MEAL }

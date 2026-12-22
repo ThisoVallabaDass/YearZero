@@ -20,18 +20,24 @@ import com.yearzero.app.feature.health.data.MealQuality
 import com.yearzero.app.feature.health.data.MealSlot
 import com.yearzero.app.feature.health.data.WorkoutSessionEntity
 import com.yearzero.app.feature.health.data.WorkoutSplit
+import com.yearzero.app.core.time.Times
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class GymWeek(val done: Int = 0, val streakWeeks: Int = 0)
+
+data class BoughtOut(val today: Int = 0, val week: Int = 0)
 
 /** Shared by the Health and Workout screens. */
 class HealthViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
@@ -48,6 +54,14 @@ class HealthViewModel(private val app: Application, private val c: AppContainer)
     val week = combine(health.dao.observeWorkoutDays(), c.healthSettings.config, c.dayCycleRepository.observeToday()) { days, config, today ->
         GymWeek(HealthRules.workoutsThisWeek(days, today), if (config.workoutsPerWeek == 0) 0 else HealthRules.weekStreak(days, config.workoutsPerWeek, today))
     }.state(GymWeek())
+
+    /** Meals bought out, from the Vault: today (since you woke) and over the last 7 days. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val boughtOut = c.dayCycleRepository.observeActive().flatMapLatest { cycle ->
+        val now = System.currentTimeMillis()
+        val dayStart = cycle?.wakeAtMillis?.takeIf { now - it < 30 * Times.HOUR } ?: Times.startOfDay(now)
+        c.foodSignal.observeMealTimes(now - 7 * 24 * Times.HOUR).map { times -> BoughtOut(times.count { it >= dayStart }, times.size) }
+    }.state(BoughtOut())
 
     val stepsAvailable: Boolean get() = c.stepTracker.available
     fun stepsPermitted(): Boolean = c.stepTracker.permitted()

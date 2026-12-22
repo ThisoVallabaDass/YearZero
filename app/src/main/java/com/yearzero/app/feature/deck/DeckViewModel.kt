@@ -11,6 +11,7 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.permissions.ShipPermission
 import com.yearzero.app.core.permissions.ShipPermissions
 import com.yearzero.app.core.time.Times
+import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.WakeResult
 import com.yearzero.app.feature.hydration.HydrationStatus
@@ -45,6 +46,13 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
 
     val bounty: StateFlow<Int> = c.database.nilaDao().observeBounty()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val themeMode: StateFlow<ThemeMode> = c.settings.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { c.settings.setThemeMode(mode) }
+    }
 
     private val _verdict = MutableStateFlow<Verdict?>(null)
     val verdict: StateFlow<Verdict?> = _verdict.asStateFlow()

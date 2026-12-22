@@ -12,6 +12,7 @@ import com.yearzero.app.feature.learning.QuizResult
 import com.yearzero.app.feature.learning.StudyConfig
 import com.yearzero.app.feature.learning.StudyReminder
 import com.yearzero.app.feature.learning.data.FlashcardEntity
+import com.yearzero.app.feature.learning.data.KnowledgeChunkEntity
 import com.yearzero.app.feature.learning.data.LearningRoadmapEntity
 import com.yearzero.app.feature.learning.data.RoadmapTopicEntity
 import java.time.LocalDate
@@ -48,6 +49,9 @@ class VoyageViewModel(private val app: Application, private val c: AppContainer)
     fun requestLesson(topicId: Long, force: Boolean = false) = learning.requestLesson(topicId, force)
     fun review(card: FlashcardEntity, remembered: Boolean) = io { learning.reviewCard(card, remembered) }
     fun setPingMinute(minute: Int) = io { StudyReminder.setPingMinute(app, minute) }
+
+    /** Your notes and saved research pages, best match first. */
+    suspend fun search(query: String): List<KnowledgeChunkEntity> = withContext(Dispatchers.IO) { learning.search(query, 20) }
 
     suspend fun submitQuiz(topicId: Long, answers: List<Int>): QuizResult = withContext(Dispatchers.IO) { learning.submitQuiz(topicId, answers) }
 

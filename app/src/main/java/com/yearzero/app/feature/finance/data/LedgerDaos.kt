@@ -53,6 +53,16 @@ interface TransactionDao {
 
     @Insert
     suspend fun insert(transaction: TransactionEntity)
+
+    // Read by FoodSignal only: times of meals bought out, never amounts or merchants.
+    @Query("SELECT occurredAtEpochMillis FROM transactions WHERE type = 'EXPENSE' AND categoryId = 'expense_food' AND amountPaise >= :minPaise AND occurredAtEpochMillis >= :fromMillis AND occurredAtEpochMillis < :toMillis ORDER BY occurredAtEpochMillis")
+    suspend fun foodTimes(fromMillis: Long, toMillis: Long, minPaise: Long): List<Long>
+
+    @Query("SELECT occurredAtEpochMillis FROM transactions WHERE type = 'EXPENSE' AND categoryId = 'expense_food' AND amountPaise >= :minPaise AND occurredAtEpochMillis >= :fromMillis ORDER BY occurredAtEpochMillis")
+    fun observeFoodTimes(fromMillis: Long, minPaise: Long): Flow<List<Long>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions)")
+    suspend fun hasAny(): Boolean
 }
 
 @Dao

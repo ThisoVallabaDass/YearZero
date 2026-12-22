@@ -1,6 +1,7 @@
 package com.yearzero.app.feature.nila
 
 import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
+import com.yearzero.app.feature.nila.data.DayBerries
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,10 +67,27 @@ class NilaRulesTest {
     @Test
     fun chatContextNeverMentionsPrivateRecords() {
         val day = normal.copy(
-            impulseEvents = 7, impulseLapses = 6, shieldHits = 9, workoutMinutes = 45, cleanMeals = 1, junkMeals = 2, steps = 9_000
+            impulseEvents = 7, impulseLapses = 6, shieldHits = 9, workoutMinutes = 45, cleanMeals = 1, junkMeals = 2, steps = 9_000,
+            mealsBought = 3
         )
         assertEquals(NilaChat.describe(normal), NilaChat.describe(day))
         val text = NilaChat.describe(day).lowercase()
-        listOf("impulse", "urge", "block", "shield").forEach { assertFalse(it in text) }
+        listOf("impulse", "urge", "block", "shield", "bought").forEach { assertFalse(it in text) }
+    }
+
+    @Test
+    fun mealsBoughtOutCountOnlyFromTwoAndOnlyWhenTheVaultIsUsed() {
+        val twice = NilaRules.judge(normal.copy(mealsBought = 2), history, live = true)
+        assertTrue(twice.hurting.any { "Bought 2 meals out" in it })
+        assertEquals("Eat the next meal at home.", twice.nextStep)
+        assertTrue(NilaRules.judge(normal.copy(mealsBought = 1), history, live = false).hurting.isEmpty())
+        assertTrue(NilaRules.judge(normal.copy(mealsBought = null), history, live = false).hurting.isEmpty())
+    }
+
+    @Test
+    fun berryWeekFillsQuietDaysWithZero() {
+        val week = NilaRules.berryWeek(date, listOf(DayBerries(date.minusDays(2), 35), DayBerries(date, 10), DayBerries(date.minusDays(9), 99)))
+        assertEquals((6L downTo 0L).map { date.minusDays(it) }, week.map { it.date })
+        assertEquals(listOf(0, 0, 0, 0, 35, 0, 10), week.map { it.berries })
     }
 }

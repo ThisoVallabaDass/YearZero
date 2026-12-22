@@ -76,6 +76,7 @@ fun HealthScreen(onBack: () -> Unit, onOpenWorkout: () -> Unit, viewModel: Healt
     val weights by viewModel.weights.collectAsStateWithLifecycle()
     val week by viewModel.week.collectAsStateWithLifecycle()
     val ai by viewModel.ai.collectAsStateWithLifecycle()
+    val boughtOut by viewModel.boughtOut.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -95,7 +96,7 @@ fun HealthScreen(onBack: () -> Unit, onOpenWorkout: () -> Unit, viewModel: Healt
                 }
             }
         }
-        item { MealCard(meals, config, ai.anyConfigured, viewModel) }
+        item { MealCard(meals, config, ai.anyConfigured, boughtOut, viewModel) }
         item { BodyCard(body?.weightKg, weights.mapNotNull { it.weightKg }, body?.steps, viewModel) }
         item { TargetsCard(config, viewModel) }
         if (recent.isNotEmpty()) item { Text("Recent sessions", style = MaterialTheme.typography.titleLarge) }
@@ -113,7 +114,7 @@ fun HealthScreen(onBack: () -> Unit, onOpenWorkout: () -> Unit, viewModel: Healt
 }
 
 @Composable
-private fun MealCard(meals: List<MealLogEntity>, config: HealthConfig, aiReady: Boolean, viewModel: HealthViewModel) {
+private fun MealCard(meals: List<MealLogEntity>, config: HealthConfig, aiReady: Boolean, boughtOut: BoughtOut, viewModel: HealthViewModel) {
     var slot by rememberSaveable { mutableStateOf(slotForNow()) }
     var text by rememberSaveable { mutableStateOf("") }
     var protein by rememberSaveable { mutableStateOf("") }
@@ -131,6 +132,13 @@ private fun MealCard(meals: List<MealLogEntity>, config: HealthConfig, aiReady: 
             "$totalCalories${config.calorieTarget?.let { "/$it" } ?: ""}" to "calories",
             "${meals.count { it.quality == MealQuality.CLEAN }}/${meals.size}" to "clean meals"
         )
+        if (boughtOut.week > 0) {
+            Text(
+                "Bought out: ${boughtOut.today} today · ${boughtOut.week} in 7 days (from the Vault's Food spending)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         meals.forEach { m ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${m.slot.label}: ${m.description.ifEmpty { m.quality.label }}" + (m.proteinG?.let { " · $it g" } ?: ""), Modifier.weight(1f))

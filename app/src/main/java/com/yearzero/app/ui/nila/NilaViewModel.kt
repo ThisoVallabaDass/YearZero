@@ -12,16 +12,21 @@ import com.yearzero.app.core.network.AiMode
 import com.yearzero.app.core.network.AiProvider
 import com.yearzero.app.core.network.LlmException
 import com.yearzero.app.core.network.LlmMessage
+import com.yearzero.app.feature.nila.NilaRules
 import com.yearzero.app.feature.nila.Verdict
 import com.yearzero.app.feature.nila.data.CaptainNoteEntity
 import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
+import com.yearzero.app.feature.nila.data.DayBerries
 import com.yearzero.app.feature.nila.data.NilaThreadEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +40,12 @@ class NilaViewModel(private val c: AppContainer) : ViewModel() {
     val ai = c.aiSettings.config.state(AiConfig())
     val threads = c.nilaChat.observeThreads().state(emptyList<NilaThreadEntity>())
     val notes = c.captainsLog.observe().state(emptyList<CaptainNoteEntity>())
+    val bounty = c.database.nilaDao().observeBounty().state(0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val berryWeek = c.dayCycleRepository.observeToday().flatMapLatest { today ->
+        c.database.nilaDao().observeBerriesSince(today.minusDays(6)).map { NilaRules.berryWeek(today, it) }
+    }.state(emptyList<DayBerries>())
 
     private val _today = MutableStateFlow<JudgedDay?>(null)
     val today: StateFlow<JudgedDay?> = _today.asStateFlow()

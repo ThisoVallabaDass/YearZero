@@ -1,6 +1,8 @@
 package com.yearzero.app.feature.nila
 
 import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
+import com.yearzero.app.feature.nila.data.DayBerries
+import java.time.LocalDate
 
 data class Verdict(
     val headline: String,
@@ -19,6 +21,7 @@ object NilaRules {
     private const val LATE_LIMIT = 30
     private const val MIN_HISTORY = 3
     private const val STEPS_GOOD = 8_000
+    private const val MEALS_BOUGHT_LIMIT = 2
 
     /**
      * [history] is earlier finished days, newest first. While the day is still running ([live]),
@@ -66,6 +69,11 @@ object NilaRules {
                 steps += 55 to "Make the next meal a clean, high-protein one."
             }
             clean >= 2 && junk == 0 -> good += "$clean clean meals and no junk."
+        }
+        // From the Vault's Food category: a count only, never what it cost.
+        day.mealsBought?.takeIf { it >= MEALS_BOUGHT_LIMIT }?.let {
+            bad += "Bought ${count(it, "meal")} out."
+            steps += 54 to "Eat the next meal at home."
         }
 
         day.lateMinutes?.takeIf { it >= LATE_LIMIT }?.let {
@@ -121,6 +129,12 @@ object NilaRules {
     /** Null until there are enough days to call something "usual". */
     private fun average(history: List<DailyLifeSummaryEntity>, pick: (DailyLifeSummaryEntity) -> Int?): Int? =
         history.take(7).mapNotNull(pick).takeIf { it.size >= MIN_HISTORY }?.average()?.toInt()
+
+    /** The seven logical days ending [today], oldest first, with 0 for days that earned nothing. */
+    fun berryWeek(today: LocalDate, rows: List<DayBerries>): List<DayBerries> {
+        val byDate = rows.associate { it.date to it.berries }
+        return (6L downTo 0L).map { back -> today.minusDays(back).let { DayBerries(it, byDate[it] ?: 0) } }
+    }
 
     fun duration(minutes: Int): String = when {
         minutes < 60 -> "${minutes}m"

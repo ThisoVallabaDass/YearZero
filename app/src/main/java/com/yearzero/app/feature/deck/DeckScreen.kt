@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,6 +40,7 @@ import com.yearzero.app.core.ui.motion.HoldToConfirmButton
 import com.yearzero.app.core.ui.motion.ListSkeleton
 import com.yearzero.app.core.ui.motion.LiquidHeart
 import com.yearzero.app.core.ui.motion.SkeletonFadeOff
+import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.sleptMillis
 import com.yearzero.app.feature.hydration.HydrationStatus
@@ -69,6 +73,7 @@ fun DeckScreen(
     val bounty by viewModel.bounty.collectAsStateWithLifecycle()
     val verdict by viewModel.verdict.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(it); viewModel.messageShown() }
@@ -93,7 +98,9 @@ fun DeckScreen(
                     onWakeUp = viewModel::wakeUpNow,
                     onLogWater = viewModel::logWater,
                     onOpenReadiness = onOpenReadiness,
-                    onOpenDiscipline = onOpenDiscipline
+                    onOpenDiscipline = onOpenDiscipline,
+                    themeMode = themeMode,
+                    onThemeMode = viewModel::setThemeMode
                 )
             }
         )
@@ -116,7 +123,9 @@ private fun DeckContent(
     onWakeUp: () -> Unit,
     onLogWater: (Int) -> Unit,
     onOpenReadiness: () -> Unit,
-    onOpenDiscipline: () -> Unit
+    onOpenDiscipline: () -> Unit,
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -208,6 +217,32 @@ private fun DeckContent(
             verdict?.let { Text("Next: ${it.nextStep}") }
             Text("Bounty: $bounty berries", color = MaterialTheme.colorScheme.secondary)
         }
+
+        ThemeCard(themeMode, onThemeMode)
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
+    SectionCard(title = "Appearance") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemeMode.entries.forEach { option ->
+                FilterChip(
+                    selected = mode == option,
+                    onClick = { onMode(option) },
+                    label = {
+                        Text(
+                            when (option) {
+                                ThemeMode.SYSTEM -> "Follow phone"
+                                ThemeMode.LIGHT -> "Parchment Light"
+                                ThemeMode.DARK -> "Grand Line Night"
+                            }
+                        )
+                    }
+                )
+            }
+        }
     }
 }

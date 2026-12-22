@@ -10,6 +10,7 @@ import com.yearzero.app.feature.daycycle.RoutineSettings
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
 import com.yearzero.app.feature.daycycle.data.sleptMillis
+import com.yearzero.app.feature.finance.FoodSignal
 import com.yearzero.app.feature.hydration.HydrationPacer
 import com.yearzero.app.feature.hydration.HydrationRepository
 import com.yearzero.app.feature.hydration.HydrationSettings
@@ -49,7 +50,8 @@ class LifeAnalyzer(
     private val hydrationSettings: HydrationSettings,
     private val impulseDao: ImpulseDao,
     private val learning: LearningRepository,
-    private val healthDao: HealthDao
+    private val healthDao: HealthDao,
+    private val food: FoodSignal
 ) {
     private val lock = Mutex()
 
@@ -81,7 +83,8 @@ class LifeAnalyzer(
             workoutMinutes = training.takeIf { it.isNotEmpty() }?.sumOf { it.durationMinutes ?: 0 },
             cleanMeals = meals.takeIf { it.isNotEmpty() }?.count { it.quality == MealQuality.CLEAN },
             junkMeals = meals.takeIf { it.isNotEmpty() }?.count { it.quality == MealQuality.JUNK },
-            steps = healthDao.metric(cycle.logicalDate)?.steps
+            steps = healthDao.metric(cycle.logicalDate)?.steps,
+            mealsBought = food.mealsBought(from, end)
         )
     }
 
