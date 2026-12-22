@@ -1,6 +1,8 @@
 package com.yearzero.app.core.network
 
 import java.net.InetAddress
+import java.net.URL
+import com.yearzero.app.feature.nila.NilaChat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -18,11 +20,35 @@ class LlmTest {
 
     @Test
     fun autoTriesOnlyConfiguredProvidersInOrder() {
-        val config = AiConfig(ollamaUrl = "http://192.168.1.5:11434", withKey = setOf(AiProvider.GROQ, AiProvider.GEMINI))
+        val config = AiConfig(ollamaUrl = "http://192.168.1.5:11434", withKey = setOf(AiProvider.GROQ, AiProvider.GEMINI), mode = AiMode.CONNECTED)
         assertEquals(listOf(AiProvider.OLLAMA, AiProvider.GEMINI, AiProvider.GROQ), config.route())
         assertEquals(listOf(AiProvider.GROQ), config.copy(provider = AiProvider.GROQ).route())
         assertTrue(config.copy(provider = AiProvider.SARVAM).route().isEmpty())
         assertFalse(AiConfig().anyConfigured)
+    }
+
+    @Test
+    fun storedKeysNeverGrantCloudConsent() {
+        val config = AiConfig(ollamaUrl = "http://192.168.1.5:11434", withKey = setOf(AiProvider.GEMINI), provider = AiProvider.GEMINI)
+        assertTrue(config.route().isEmpty())
+        assertEquals(listOf(AiProvider.OLLAMA), config.copy(mode = AiMode.PRIVATE).route())
+        assertTrue(config.copy(mode = AiMode.PRIVATE, ollamaUrl = "").route().isEmpty())
+        assertEquals(listOf(AiProvider.GEMINI), config.copy(mode = AiMode.CONNECTED).route())
+    }
+
+    @Test
+    fun cloudNilaReceivesOnlyCurrentMessage() {
+        val prompt = NilaChat.cloudPrompt("What should I study?")
+        assertEquals(listOf(LlmMessage(true, "What should I study?")), prompt.messages)
+        assertTrue(prompt.system.contains("no access"))
+    }
+
+    @Test
+    fun ollamaRequiresPrivateNumericAddressEvenForHttps() {
+        Http.requireLocalAiAddress(URL("http://192.168.1.5:11434/api/chat"))
+        Http.requireLocalAiAddress(URL("http://127.0.0.1:11434/api/chat"))
+        assertThrows(java.io.IOException::class.java) { Http.requireLocalAiAddress(URL("https://example.com/api/chat")) }
+        assertThrows(java.io.IOException::class.java) { Http.requireLocalAiAddress(URL("https://8.8.8.8/api/chat")) }
     }
 
     @Test

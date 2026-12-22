@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yearzero.app.core.network.AiProvider
+import com.yearzero.app.core.network.AiMode
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
 import com.yearzero.app.core.ui.components.StatRow
@@ -82,7 +84,9 @@ fun NilaScreen(
             }
         }
         item {
-            SectionCard("Den Den Mushi", subtitle = if (ai.anyConfigured) null else "Add an AI provider for real conversations; until then Nila answers from your data.") {
+            SectionCard("Den Den Mushi", subtitle = "AI mode: ${ai.mode.label}") {
+                if (ai.mode == AiMode.CONNECTED) Text("Your current message may be sent to a cloud AI. Saved life records, notes and chat history stay local.", style = MaterialTheme.typography.bodySmall)
+                if (!ai.anyConfigured) Text("Nila answers using offline rules and local data.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth(), label = { Text("Ask Nila") })
                 Button(enabled = question.isNotBlank(), onClick = {
                     val text = question
@@ -121,6 +125,7 @@ private fun VerdictLines(verdict: Verdict, nextStep: Boolean = true) {
 fun ChatScreen(threadId: Long, onBack: () -> Unit, viewModel: NilaViewModel = viewModel(factory = NilaViewModel.Factory)) {
     val messages by remember(threadId) { viewModel.messages(threadId) }.collectAsStateWithLifecycle(emptyList())
     val thinkingIn by viewModel.thinkingIn.collectAsStateWithLifecycle()
+    val ai by viewModel.ai.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     // An unanswered last message means the reply is still on its way (it may be sent from the Nila tab).
@@ -142,6 +147,7 @@ fun ChatScreen(threadId: Long, onBack: () -> Unit, viewModel: NilaViewModel = vi
             }
             if (waiting) item { Text("Nila is thinking…") }
         }
+        if (ai.mode == AiMode.CONNECTED) Text("Connected AI: your current message may leave this device.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(text, { text = it }, Modifier.weight(1f), maxLines = 4)
             Button(enabled = text.isNotBlank() && thinkingIn == null, onClick = { viewModel.send(threadId, text); text = "" }) { Text("Send") }
@@ -194,20 +200,36 @@ fun NoteScreen(id: Long, onBack: () -> Unit, viewModel: NilaViewModel = viewMode
 fun AiSettingsScreen(onBack: () -> Unit, viewModel: NilaViewModel = viewModel(factory = NilaViewModel.Factory)) {
     val config by viewModel.ai.collectAsStateWithLifecycle()
     val result by viewModel.testResult.collectAsStateWithLifecycle()
+    var confirmConnected by rememberSaveable { mutableStateOf(false) }
+    if (confirmConnected) AlertDialog(
+        onDismissRequest = { confirmConnected = false },
+        title = { Text("Enable Connected AI?") },
+        text = { Text("Configured cloud AI providers may receive your current chat message, learning requests, lesson content and meal descriptions. Nila never automatically sends saved notes, life records or chat history to cloud AI. Avoid typing sensitive information. Auto can fall back to another configured cloud provider.") },
+        confirmButton = { TextButton(onClick = { viewModel.setMode(AiMode.CONNECTED); confirmConnected = false }) { Text("Enable cloud AI") } },
+        dismissButton = { TextButton(onClick = { confirmConnected = false }) { Text("Cancel") } }
+    )
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { BackTitle("AI providers", onBack) }
         item {
             Text(
-                "Optional. Auto tries your PC first, then each cloud provider with a key. Cloud providers receive your question, " +
-                    "matching notes, and your sleep, screen, water and study numbers. Impulse and blocked-app records are never sent. " +
-                    "Keys are encrypted on this phone.",
+                "Offline: no AI requests. Private AI: only Ollama at a private IP, with no cloud fallback. " +
+                    "Connected AI: allows configured cloud providers after consent. Keys are encrypted on this phone. " +
+                    "Public Wikipedia research is separate from the AI mode.",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
         item {
             Column {
-                FilterChip(config.provider == null, { viewModel.setProvider(null) }, { Text("Auto") })
-                AiProvider.entries.forEach { p -> FilterChip(config.provider == p, { viewModel.setProvider(p) }, { Text("Only ${p.label}") }) }
+                AiMode.entries.forEach { mode ->
+                    FilterChip(config.mode == mode, {
+                        if (mode == AiMode.CONNECTED && config.mode != mode) confirmConnected = true else viewModel.setMode(mode)
+                    }, { Text(mode.label) })
+                }
+                if (config.mode == AiMode.CONNECTED) {
+                    Text("Provider routing", style = MaterialTheme.typography.titleSmall)
+                    FilterChip(config.provider == null, { viewModel.setProvider(null) }, { Text("Auto") })
+                    AiProvider.entries.forEach { p -> FilterChip(config.provider == p, { viewModel.setProvider(p) }, { Text("Only ${p.label}") }) }
+                }
             }
         }
         item {
@@ -215,7 +237,7 @@ fun AiSettingsScreen(onBack: () -> Unit, viewModel: NilaViewModel = viewModel(fa
             result?.let { Text(it) }
         }
         items(AiProvider.entries, key = { it.name }) { p ->
-            SectionCard(p.label, subtitle = if (config.isConfigured(p)) "Ready" else "Not set up") {
+            SectionCard(p.label, subtitle = if (p in config.route()) "Permitted" else if (config.isConfigured(p)) "Configured, not active" else "Not set up") {
                 var secret by remember { mutableStateOf("") }
                 var model by remember(config.modelFor(p)) { mutableStateOf(config.modelFor(p)) }
                 if (p.needsKey) {

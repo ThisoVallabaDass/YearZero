@@ -16,6 +16,9 @@ data class LlmMessage(val fromUser: Boolean, val text: String)
 
 data class LlmReply(val text: String, val provider: AiProvider, val model: String)
 
+/** Explicitly reduced payload for external providers when the local prompt contains private context. */
+data class CloudPrompt(val system: String, val messages: List<LlmMessage>)
+
 /** No provider is set up, or every configured one failed. The message is safe to show. */
 class LlmException(message: String) : IOException(message)
 
@@ -24,15 +27,21 @@ class LlmRouter(private val settings: AiSettings) {
 
     suspend fun isConfigured(): Boolean = settings.current().anyConfigured
 
-    suspend fun chat(system: String, messages: List<LlmMessage>, json: Boolean = false, maxTokens: Int = 3_500): LlmReply {
+    suspend fun chat(system: String, messages: List<LlmMessage>, json: Boolean = false, maxTokens: Int = 3_500,
+                     cloudPrompt: CloudPrompt? = null): LlmReply {
         val config = settings.current()
         val route = config.route()
-        if (route.isEmpty()) throw LlmException("No AI provider is set up yet.")
+        if (route.isEmpty()) throw LlmException(if (config.mode == AiMode.OFFLINE) "AI is offline by choice." else "No permitted AI provider is set up yet.")
         val errors = ArrayList<String>()
         for (provider in route) {
             try {
                 val model = config.modelFor(provider)
-                val text = withRetry { call(provider, config, model, system, messages, json, maxTokens) }
+                // Recheck permission immediately before every request, including after a retry.
+                val text = withRetry {
+                    if (provider !in settings.current().route()) throw IOException("AI permission changed.")
+                    val payload = if (provider == AiProvider.OLLAMA) null else cloudPrompt
+                    call(provider, config, model, payload?.system ?: system, payload?.messages ?: messages, json, maxTokens)
+                }
                 if (text.isBlank()) throw IOException("empty reply")
                 return LlmReply(text.trim(), provider, model)
             } catch (e: CancellationException) {
@@ -131,7 +140,7 @@ object LlmWire {
             )
         }
         AiProvider.OLLAMA -> LlmJson.extractObject(
-            Http.postJson("$ollamaUrl/api/chat", ollamaBody(model, system, messages, json).toString(), readTimeoutMillis = 240_000)
+            Http.postLocalJson("$ollamaUrl/api/chat", ollamaBody(model, system, messages, json).toString(), readTimeoutMillis = 240_000)
         ).let { (it["message"] as? JsonObject)?.text("content").orEmpty() }
         AiProvider.OPENROUTER -> openAi("https://openrouter.ai/api/v1/chat/completions", bearer(key), model, system, messages, json, maxTokens)
         AiProvider.GROQ -> openAi("https://api.groq.com/openai/v1/chat/completions", bearer(key), model, system, messages, json, maxTokens)

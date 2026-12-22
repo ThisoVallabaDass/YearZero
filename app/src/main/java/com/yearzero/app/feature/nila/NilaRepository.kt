@@ -1,6 +1,8 @@
 package com.yearzero.app.feature.nila
 
 import com.yearzero.app.core.network.LlmException
+import com.yearzero.app.core.network.AiProvider
+import com.yearzero.app.core.network.CloudPrompt
 import com.yearzero.app.core.network.LlmMessage
 import com.yearzero.app.core.network.LlmRouter
 import com.yearzero.app.core.time.Times
@@ -183,9 +185,11 @@ class NilaChat(
             val answer = llm.chat(
                 system = systemPrompt(LearningRepository.numbered(passages)),
                 messages = history.map { LlmMessage(it.fromUser, sendable(it)) } + LlmMessage(true, clean),
-                maxTokens = 1_500
+                maxTokens = 1_500,
+                cloudPrompt = cloudPrompt(clean)
             )
-            val cited = passages.filterIndexed { i, _ -> "[${i + 1}]" in answer.text }
+            // External providers did not receive these passages, so cannot cite them.
+            val cited = if (answer.provider == AiProvider.OLLAMA) passages.filterIndexed { i, _ -> "[${i + 1}]" in answer.text } else emptyList()
             val sources = passages.mapIndexedNotNull { i, p -> if (p in cited) "[${i + 1}] ${p.sourceTitle}" else null }
             answer.text to (listOf(answer.provider.label) + sources).joinToString(" · ")
         } catch (e: LlmException) {
@@ -235,6 +239,14 @@ class NilaChat(
 
     companion object {
         private const val HISTORY = 12
+
+        /** Only the current explicitly entered message leaves the phone for cloud Nila. */
+        fun cloudPrompt(question: String) = CloudPrompt(
+            system = "You are Nila, a friendly personal assistant. Answer the current question only. " +
+                "You have no access to the user's private records, notes or previous messages. Do not claim otherwise. " +
+                "You are not a doctor; suggest professional help for health concerns.",
+            messages = listOf(LlmMessage(true, question))
+        )
         private const val OFFLINE = "Offline · "
 
         /** Offline replies quote the day's verdict, which can name private records, so a provider never sees them. */

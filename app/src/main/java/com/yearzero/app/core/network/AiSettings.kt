@@ -22,20 +22,30 @@ enum class AiProvider(val label: String, val defaultModel: String, val needsKey:
     SARVAM("Sarvam", "sarvam-105b", true)
 }
 
+/** Network permission for AI is independent of stored credentials and provider preference. */
+enum class AiMode(val label: String) {
+    OFFLINE("Offline"), PRIVATE("Private AI"), CONNECTED("Connected AI")
+}
+
 data class AiConfig(
     /** Null = Auto: try each configured provider in order. */
     val provider: AiProvider? = null,
     /** e.g. http://192.168.1.5:11434; blank = not used. */
     val ollamaUrl: String = "",
     val models: Map<AiProvider, String> = emptyMap(),
-    val withKey: Set<AiProvider> = emptySet()
+    val withKey: Set<AiProvider> = emptySet(),
+    val mode: AiMode = AiMode.OFFLINE
 ) {
     fun modelFor(p: AiProvider): String = models[p]?.takeIf { it.isNotBlank() } ?: p.defaultModel
 
     fun isConfigured(p: AiProvider): Boolean = if (p.needsKey) p in withKey else ollamaUrl.isNotBlank()
 
     /** The providers to try, in order. */
-    fun route(): List<AiProvider> = (provider?.let(::listOf) ?: AiProvider.entries).filter(::isConfigured)
+    fun route(): List<AiProvider> = when (mode) {
+        AiMode.OFFLINE -> emptyList()
+        AiMode.PRIVATE -> listOf(AiProvider.OLLAMA).filter(::isConfigured)
+        AiMode.CONNECTED -> (provider?.let(::listOf) ?: AiProvider.entries).filter(::isConfigured)
+    }
 
     val anyConfigured: Boolean get() = route().isNotEmpty()
 }
@@ -49,11 +59,23 @@ class AiSettings(context: Context, private val vault: SecretVault) {
             provider = p[PROVIDER]?.let { name -> AiProvider.entries.firstOrNull { it.name == name } },
             ollamaUrl = p[OLLAMA_URL].orEmpty(),
             models = AiProvider.entries.mapNotNull { a -> p[modelKey(a)]?.let { a to it } }.toMap(),
-            withKey = AiProvider.entries.filter { p[hasKey(it)] == "1" }.toSet()
+            withKey = AiProvider.entries.filter { p[hasKey(it)] == "1" }.toSet(),
+            mode = p[MODE]?.let { name -> AiMode.entries.firstOrNull { it.name == name } } ?: legacyMode(p)
         )
     }
 
+    /**
+     * Before AI modes existed, a saved cloud key meant cloud AI was on (the key was entered under the
+     * cloud disclosure), so such installs keep working as Connected. Everyone else starts Offline.
+     */
+    private fun legacyMode(p: Preferences): AiMode =
+        if (AiProvider.entries.any { it.needsKey && p[hasKey(it)] == "1" }) AiMode.CONNECTED else AiMode.OFFLINE
+
     suspend fun current(): AiConfig = config.first()
+
+    suspend fun setMode(mode: AiMode) {
+        store.edit { it[MODE] = mode.name }
+    }
 
     suspend fun setProvider(provider: AiProvider?) {
         store.edit { if (provider == null) it.remove(PROVIDER) else it[PROVIDER] = provider.name }
@@ -71,7 +93,11 @@ class AiSettings(context: Context, private val vault: SecretVault) {
     suspend fun setKey(provider: AiProvider, key: String) {
         val clean = key.trim()
         if (clean.isEmpty()) vault.remove(secretName(provider)) else vault.put(secretName(provider), clean)
-        store.edit { it[hasKey(provider)] = if (clean.isEmpty()) "0" else "1" }
+        store.edit {
+            // Pin the mode first, so saving a key on a new install never turns cloud AI on without consent.
+            if (it[MODE] == null) it[MODE] = legacyMode(it).name
+            it[hasKey(provider)] = if (clean.isEmpty()) "0" else "1"
+        }
     }
 
     suspend fun key(provider: AiProvider): String? = vault.get(secretName(provider))
@@ -79,6 +105,7 @@ class AiSettings(context: Context, private val vault: SecretVault) {
     private fun secretName(p: AiProvider) = "ai_key_${p.name.lowercase()}"
 
     private companion object {
+        val MODE = stringPreferencesKey("mode")
         val PROVIDER = stringPreferencesKey("provider")
         val OLLAMA_URL = stringPreferencesKey("ollama_url")
         fun modelKey(p: AiProvider) = stringPreferencesKey("model_${p.name.lowercase()}")

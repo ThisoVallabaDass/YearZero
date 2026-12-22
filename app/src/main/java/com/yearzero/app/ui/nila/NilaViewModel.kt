@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.yearzero.app.AppContainer
 import com.yearzero.app.appContainer
 import com.yearzero.app.core.network.AiConfig
+import com.yearzero.app.core.network.AiMode
 import com.yearzero.app.core.network.AiProvider
 import com.yearzero.app.core.network.LlmException
 import com.yearzero.app.core.network.LlmMessage
@@ -77,6 +78,7 @@ class NilaViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteNote(id: Long) = io { c.captainsLog.delete(id) }
 
     // AI settings
+    fun setMode(mode: AiMode) = io { c.aiSettings.setMode(mode) }
     fun setProvider(p: AiProvider?) = io { c.aiSettings.setProvider(p) }
     fun setOllamaUrl(url: String) = io { c.aiSettings.setOllamaUrl(url) }
     fun setModel(p: AiProvider, model: String) = io { c.aiSettings.setModel(p, model) }

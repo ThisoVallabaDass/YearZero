@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.URL
 
 class HttpStatusException(val code: Int, message: String) : IOException(message)
@@ -22,10 +23,14 @@ object Http {
     fun postJson(url: String, body: String, headers: Map<String, String> = emptyMap(), readTimeoutMillis: Int = 180_000): String =
         request("POST", url, body, headers, readTimeoutMillis)
 
-    private fun request(method: String, url: String, body: String?, headers: Map<String, String>, readTimeoutMillis: Int): String {
+    /** Local AI must not silently become a public HTTPS endpoint or pass through a proxy. */
+    fun postLocalJson(url: String, body: String, readTimeoutMillis: Int = 240_000): String =
+        request("POST", url, body, emptyMap(), readTimeoutMillis, localOnly = true)
+
+    private fun request(method: String, url: String, body: String?, headers: Map<String, String>, readTimeoutMillis: Int, localOnly: Boolean = false): String {
         val target = URL(url)
-        requireAllowed(target)
-        val connection = target.openConnection() as HttpURLConnection
+        if (localOnly) requireLocalAiAddress(target) else requireAllowed(target)
+        val connection = (if (localOnly) target.openConnection(Proxy.NO_PROXY) else target.openConnection()) as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.connectTimeout = 8_000
@@ -45,6 +50,16 @@ object Http {
             return connection.inputStream.use(::readLimited)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    fun requireLocalAiAddress(url: URL) {
+        val host = url.host.removePrefix("[").removeSuffix("]")
+        // Require a numeric address so a hostname cannot be resolved to a different destination later.
+        val numeric = host.matches(Regex("[0-9.]+")) || (':' in host && host.matches(Regex("[0-9a-fA-F:.]+")))
+        if (url.protocol !in setOf("http", "https") || !numeric || url.userInfo != null ||
+            !InetAddress.getAllByName(host).all { isPrivate(it) && !it.isAnyLocalAddress }) {
+            throw IOException("Ollama requires a private numeric IP address on your own network.")
         }
     }
 
