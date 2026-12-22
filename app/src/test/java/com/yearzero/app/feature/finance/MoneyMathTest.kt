@@ -10,6 +10,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class MoneyMathTest {
+    @Test
+    fun negativeAmountsPutTheMinusBeforeTheRupeeSign() {
+        // Digit grouping differs between the JVM and Android, so only small amounts are compared.
+        assertEquals("₹180.50", MoneyMath.format(18_050))
+        assertEquals("−₹180.00", MoneyMath.format(-18_000))
+        assertEquals("₹0.00", MoneyMath.format(0))
+    }
+
     @Test fun parsesExactPaise() {
         assertEquals(12995L, MoneyMath.parsePaise("129.95"))
         assertEquals(100000L, MoneyMath.parsePaise("₹1,000"))

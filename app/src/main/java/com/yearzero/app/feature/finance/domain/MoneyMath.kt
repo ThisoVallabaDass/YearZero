@@ -25,12 +25,13 @@ object MoneyMath {
         return paise
     }
 
-    fun format(paise: Long): String = "₹" + NumberFormat.getNumberInstance(
+    /** "₹1,234.50"; a negative amount puts its minus sign before the rupee sign: "−₹180.00". */
+    fun format(paise: Long): String = (if (paise < 0) "−₹" else "₹") + NumberFormat.getNumberInstance(
         Locale.forLanguageTag("en-IN")
     ).apply {
         minimumFractionDigits = 2
         maximumFractionDigits = 2
-    }.format(BigDecimal.valueOf(paise, 2))
+    }.format(BigDecimal.valueOf(paise, 2).abs())
 
     fun accountBalance(account: AccountEntity, transactions: List<TransactionEntity>): Long {
         var total = account.openingBalancePaise

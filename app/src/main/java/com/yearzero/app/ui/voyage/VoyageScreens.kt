@@ -3,6 +3,8 @@ package com.yearzero.app.ui.voyage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -155,7 +157,7 @@ private fun RoadmapStatusLine(r: LearningRoadmapEntity) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun NewRoadmapDialog(onCreate: (String, String, LocalDate, Int) -> Unit, onDismiss: () -> Unit) {
     var subject by rememberSaveable { mutableStateOf("") }
@@ -175,7 +177,7 @@ private fun NewRoadmapDialog(onCreate: (String, String, LocalDate, Int) -> Unit,
                     days, { days = it.filter(Char::isDigit).take(2) }, label = { Text("Days (1–${RoadmapPlanner.MAX_DAYS})") }, singleLine = true,
                     isError = dayCount == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Beginner", "Some basics", "Advanced").forEach { FilterChip(level == it, { level = it }, { Text(it) }) }
                 }
                 FilledTonalButton(onClick = { pickingDate = true }) { Text("Starts ${start.pretty()}") }

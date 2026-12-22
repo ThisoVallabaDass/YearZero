@@ -146,9 +146,17 @@ private fun BountyWeek(week: List<DayBerries>, total: Int) {
     val dayName = { d: DayBerries ->
         if (d.date == week.last().date) "Today" else d.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     }
-    SectionCard("Bounty", subtitle = "${week.sumOf { it.berries }} berries this week · $total in all") {
+    val weekTotal = week.sumOf { it.berries }
+    SectionCard("Bounty", subtitle = "$weekTotal berries this week · $total in all") {
+        if (weekTotal == 0) {
+            Text(
+                "No berries yet this week. Finish a topic, review cards, log a clean meal or train to earn some.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Row(
-            Modifier.fillMaxWidth().height(112.dp).semantics {
+            Modifier.fillMaxWidth().height(if (weekTotal == 0) 32.dp else 112.dp).semantics {
                 contentDescription = "Berries per day: " + week.joinToString { "${dayName(it)} ${it.berries}" }
             },
             verticalAlignment = Alignment.Bottom
