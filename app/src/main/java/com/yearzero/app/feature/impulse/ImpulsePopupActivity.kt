@@ -38,6 +38,11 @@ import com.yearzero.app.core.ui.icons.PirateIcons
 import com.yearzero.app.core.ui.motion.HoldToConfirmButton
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
+import com.yearzero.app.core.ui.motion.VoyageEffectsHost
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.yearzero.app.feature.impulse.data.ImpulseOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,22 +75,15 @@ class ImpulsePopupActivity : ComponentActivity() {
             }
 
             YearZeroTheme(mode) {
+                VoyageEffectsHost(container.settings) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     Column(
-                        Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp),
+                        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiaryContainer, modifier = Modifier.size(84.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    PirateIcons.LogPose, contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(44.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(20.dp))
-                        Text("Hold the helm, captain.", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                        HarborBanner("Hold the helm", "Choose your next heading", HarborScene.BEACON)
+                        Spacer(Modifier.height(10.dp))
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "This is the course you said you'd steer away from. The urge passes in a few minutes if you change heading now.",
@@ -142,6 +140,7 @@ class ImpulsePopupActivity : ComponentActivity() {
                             modifier = Modifier.padding(top = 8.dp)
                         )
                     }
+                }
                 }
             }
         }

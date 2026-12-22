@@ -1,5 +1,11 @@
 package com.yearzero.app.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -21,6 +27,9 @@ import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.ui.icons.PirateIcons
 import com.yearzero.app.core.ui.motion.GlideNavBar
 import com.yearzero.app.core.ui.motion.GlideTab
+import com.yearzero.app.core.ui.motion.LocalVoyageEffects
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.feature.deck.DeckScreen
 import com.yearzero.app.ui.discipline.AppLimitsScreen
 import com.yearzero.app.ui.discipline.DisciplineScreen
@@ -53,8 +62,8 @@ import com.yearzero.app.ui.voyage.VoyageScreen
 
 /** The five One Piece tabs (Architecture.md section 6). */
 enum class Destination(val route: String, val label: String, val icon: ImageVector) {
-    Deck("deck", "Deck", PirateIcons.StrawHat),
-    Nila("nila", "Nila", PirateIcons.SnailPhone),
+    Deck("deck", "Deck", PirateIcons.ExplorerShip),
+    Nila("nila", "Nila", PirateIcons.SignalLantern),
     Voyage("voyage", "Voyage", PirateIcons.TreasureMap),
     Discipline("discipline", "Discipline", PirateIcons.LogPose),
     Vault("vault", "Vault", PirateIcons.TreasureChest)
@@ -101,6 +110,8 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
     val navController = rememberNavController()
     val backStack by navController.currentBackStack.collectAsState()
     val selected = tabIndexFor(backStack.map { it.destination.route }, Destination.entries.map { it.route })
+    val playCue = LocalVoyageCue.current
+    val motion = LocalVoyageEffects.current.motion
 
     LaunchedEffect(requestedTab) {
         val tab = requestedTab ?: return@LaunchedEffect
@@ -123,6 +134,7 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
                 tabs = Destination.entries.map { GlideTab(it.label, it.icon) },
                 selectedIndex = selected,
                 onSelect = { index ->
+                    playCue(VoyageCue.TAP)
                     val route = Destination.entries[index].route
                     // Tapping the tab you are on goes back to its home screen.
                     if (index == selected) navController.popBackStack(route, inclusive = false)
@@ -134,7 +146,11 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
         NavHost(
             navController = navController,
             startDestination = Destination.Deck.route,
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding),
+            enterTransition = { if (motion) fadeIn(tween(220)) else EnterTransition.None },
+            exitTransition = { if (motion) fadeOut(tween(120)) else ExitTransition.None },
+            popEnterTransition = { if (motion) fadeIn(tween(180)) else EnterTransition.None },
+            popExitTransition = { if (motion) fadeOut(tween(120)) else ExitTransition.None }
         ) {
             composable(Destination.Deck.route) {
                 DeckScreen(

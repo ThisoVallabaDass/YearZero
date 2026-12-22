@@ -54,6 +54,14 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
         viewModelScope.launch { c.settings.setThemeMode(mode) }
     }
 
+    fun setVoyageMotion(enabled: Boolean) {
+        viewModelScope.launch { c.settings.setVoyageMotion(enabled) }
+    }
+
+    fun setVoyageSound(enabled: Boolean) {
+        viewModelScope.launch { c.settings.setVoyageSound(enabled) }
+    }
+
     private val _verdict = MutableStateFlow<Verdict?>(null)
     val verdict: StateFlow<Verdict?> = _verdict.asStateFlow()
 

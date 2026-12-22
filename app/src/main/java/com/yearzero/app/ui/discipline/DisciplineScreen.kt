@@ -53,6 +53,8 @@ import com.yearzero.app.core.permissions.ShipPermission
 import com.yearzero.app.core.permissions.ShipPermissions
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.components.TimeInputDialog
 import com.yearzero.app.core.ui.motion.LiquidHeart
@@ -104,12 +106,7 @@ fun DisciplineScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Text("Discipline & Health", style = MaterialTheme.typography.headlineLarge)
-            Text(
-                "Hold your course from wake-up to wake-up.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            HarborBanner("Discipline", "Health and focus", HarborScene.LIGHTHOUSE)
         }
         item { ReadinessBanner(readiness, onOpenReadiness) }
         item {

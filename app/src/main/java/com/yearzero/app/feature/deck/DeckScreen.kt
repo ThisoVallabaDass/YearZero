@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,11 +37,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.motion.HoldToConfirmButton
 import com.yearzero.app.core.ui.motion.ListSkeleton
 import com.yearzero.app.core.ui.motion.LiquidHeart
 import com.yearzero.app.core.ui.motion.SkeletonFadeOff
+import com.yearzero.app.core.ui.motion.LocalVoyageEffects
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.sleptMillis
@@ -75,8 +82,13 @@ fun DeckScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val playCue = LocalVoyageCue.current
     LaunchedEffect(message) {
-        message?.let { snackbar.showSnackbar(it); viewModel.messageShown() }
+        message?.let {
+            if (it.startsWith("New day started")) playCue(VoyageCue.DEPARTURE)
+            snackbar.showSnackbar(it)
+            viewModel.messageShown()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -100,7 +112,9 @@ fun DeckScreen(
                     onOpenReadiness = onOpenReadiness,
                     onOpenDiscipline = onOpenDiscipline,
                     themeMode = themeMode,
-                    onThemeMode = viewModel::setThemeMode
+                    onThemeMode = viewModel::setThemeMode,
+                    onMotion = viewModel::setVoyageMotion,
+                    onSound = viewModel::setVoyageSound
                 )
             }
         )
@@ -125,18 +139,17 @@ private fun DeckContent(
     onOpenReadiness: () -> Unit,
     onOpenDiscipline: () -> Unit,
     themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit
+    onThemeMode: (ThemeMode) -> Unit,
+    onMotion: (Boolean) -> Unit,
+    onSound: (Boolean) -> Unit
 ) {
+    val play = LocalVoyageCue.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Deck", style = MaterialTheme.typography.headlineLarge)
-        Text(
-            "Your day runs from wake-up to the next wake-up.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        HarborBanner("Deck", if (cycle == null) "Your voyage awaits" else "Your wake-to-wake voyage",
+            HarborScene.SHIP, detail = cycle?.logicalDate?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
 
         if (missingPermissions > 0) {
             SectionCard(
@@ -147,16 +160,14 @@ private fun DeckContent(
             ) { }
         }
 
-        SectionCard(title = "Today's voyage", containerColor = MaterialTheme.colorScheme.primaryContainer) {
+        SectionCard(title = "Day cycle", containerColor = MaterialTheme.colorScheme.primaryContainer) {
             if (cycle == null) {
                 Text("No day cycle yet. Hold the button when you wake up to start one.")
             } else {
-                Text(
-                    "Logical day: " + cycle.logicalDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
-                    style = MaterialTheme.typography.titleMedium
+                StatRow(
+                    Times.formatTime(cycle.wakeAtMillis) to "awake since",
+                    (cycle.sleptMillis()?.let { Times.formatDuration(it) } ?: "—") to "last sleep"
                 )
-                Text("Awake since " + Times.formatTime(cycle.wakeAtMillis))
-                cycle.sleptMillis()?.let { Text("Slept ${Times.formatDuration(it)} last night") }
             }
         }
 
@@ -170,9 +181,14 @@ private fun DeckContent(
             )
         }
 
+        SectionCard(title = verdict?.headline ?: "Nila's guidance", modifier = Modifier.clickable(onClick = onOpenNila)) {
+            verdict?.let { Text("Next: ${it.nextStep}") } ?: Text("Start your day to receive your first verdict.")
+            Text("Bounty: $bounty berries", color = MaterialTheme.colorScheme.secondary)
+        }
+
         SectionCard(title = "Water", modifier = Modifier.clickable(onClick = onOpenDiscipline)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LiquidHeart(progress = water.progress, size = 64.dp, color = WaterBlue)
+                LiquidHeart(progress = water.progress, size = 54.dp, color = WaterBlue)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text("${water.consumedMl} / ${water.goalMl} ml", style = MaterialTheme.typography.headlineSmall)
@@ -187,8 +203,8 @@ private fun DeckContent(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { onLogWater(250) }, modifier = Modifier.weight(1f)) { Text("+250 ml") }
-                Button(onClick = { onLogWater(500) }, modifier = Modifier.weight(1f)) { Text("+500 ml") }
+                Button(onClick = { play(VoyageCue.WATER); onLogWater(250) }, modifier = Modifier.weight(1f)) { Text("+250 ml") }
+                Button(onClick = { play(VoyageCue.WATER); onLogWater(500) }, modifier = Modifier.weight(1f)) { Text("+500 ml") }
             }
         }
 
@@ -213,20 +229,17 @@ private fun DeckContent(
             ) { Text(topic.objective) }
         }
 
-        SectionCard(title = verdict?.headline ?: "Nila is watching", modifier = Modifier.clickable(onClick = onOpenNila)) {
-            verdict?.let { Text("Next: ${it.nextStep}") }
-            Text("Bounty: $bounty berries", color = MaterialTheme.colorScheme.secondary)
-        }
-
-        ThemeCard(themeMode, onThemeMode)
+        ThemeCard(themeMode, onThemeMode, onMotion, onSound)
         Spacer(Modifier.height(8.dp))
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemeCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
-    SectionCard(title = "Appearance") {
+private fun ThemeCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit, onMotion: (Boolean) -> Unit, onSound: (Boolean) -> Unit) {
+    val effects = LocalVoyageEffects.current
+    val playCue = LocalVoyageCue.current
+    SectionCard(title = "Appearance & effects") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ThemeMode.entries.forEach { option ->
                 FilterChip(
@@ -244,5 +257,20 @@ private fun ThemeCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
                 )
             }
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Living ocean animations", style = MaterialTheme.typography.titleMedium)
+                Text("Gentle ship, waves and nautical scenes", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = effects.motion, onCheckedChange = onMotion)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Harbor sound effects", style = MaterialTheme.typography.titleMedium)
+                Text("Original short cues; no background music", style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = effects.sound, onCheckedChange = onSound)
+        }
+        OutlinedButton(onClick = { playCue(VoyageCue.BELL) }, enabled = effects.sound) { Text("Preview ship bell") }
     }
 }

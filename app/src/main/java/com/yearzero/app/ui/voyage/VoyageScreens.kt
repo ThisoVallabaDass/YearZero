@@ -55,6 +55,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
+import com.yearzero.app.core.ui.components.LessonText
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.components.TimeInputDialog
 import com.yearzero.app.feature.learning.LearningRepository
@@ -102,9 +107,10 @@ fun VoyageScreen(
     val study by viewModel.study.collectAsStateWithLifecycle()
     var creating by rememberSaveable { mutableStateOf(false) }
     var pickingTime by rememberSaveable { mutableStateOf(false) }
+    val playCue = LocalVoyageCue.current
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Voyage", style = MaterialTheme.typography.headlineLarge) }
+        item { HarborBanner("Voyage", "Chart new knowledge", HarborScene.MAP, detail = "${cards.size} cards due") }
         item { SectionCard("Progress") { StatRow("$streak" to "day streak", "$bounty" to "berries", "${cards.size}" to "cards due") } }
         if (due.isNotEmpty()) {
             item {
@@ -123,7 +129,7 @@ fun VoyageScreen(
         if (cards.isNotEmpty()) item { Button(onClick = onOpenCards, Modifier.fillMaxWidth()) { Text("Review ${cards.size} Vivre Cards") } }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { creating = true }, Modifier.weight(1f)) { Text("New roadmap") }
+                Button(onClick = { playCue(VoyageCue.TAP); creating = true }, Modifier.weight(1f)) { Text("New roadmap") }
                 FilledTonalButton(onClick = onOpenSearch, Modifier.weight(1f)) { Text("Search notes") }
             }
         }
@@ -265,7 +271,7 @@ fun TopicScreen(id: Long, onBack: () -> Unit, viewModel: VoyageViewModel = viewM
             }
             return@LazyColumn
         }
-        item { SelectionContainer { Text(t.lesson) } }
+        item { LessonText(t.lesson) }
         if (!t.lessonByAi && t.completedAtMillis == null) {
             item { TextButton(onClick = { viewModel.requestLesson(id, force = true) }) { Text("Rewrite this lesson with AI") } }
         }
@@ -280,6 +286,7 @@ private fun QuizCheck(topic: RoadmapTopicEntity, questions: List<QuizQuestionEnt
     val answers = remember(questions) { mutableStateMapOf<Long, Int>() }
     var result by remember(questions) { mutableStateOf<QuizResult?>(null) }
     val scope = rememberCoroutineScope()
+    val playCue = LocalVoyageCue.current
     SectionCard("Recall check", subtitle = "Get 60% right to complete this topic.") {
         questions.forEachIndexed { index, q ->
             Text("${index + 1}. ${q.question}", style = MaterialTheme.typography.titleMedium)
@@ -304,7 +311,11 @@ private fun QuizCheck(topic: RoadmapTopicEntity, questions: List<QuizQuestionEnt
         if (r == null) {
             Button(
                 enabled = answers.size == questions.size,
-                onClick = { scope.launch { result = viewModel.submitQuiz(topic.id, questions.map { answers[it.id] ?: -1 }) } }
+                onClick = { scope.launch {
+                    val checked = viewModel.submitQuiz(topic.id, questions.map { answers[it.id] ?: -1 })
+                    result = checked
+                    playCue(if (checked.passed) VoyageCue.BELL else VoyageCue.TAP)
+                } }
             ) { Text("Check answers") }
         } else {
             Text("${r.correct} of ${r.total}. " + if (r.passed) "Topic complete!" else "Read it once more and try again.", style = MaterialTheme.typography.titleMedium)
@@ -318,9 +329,12 @@ private fun RecallCheck(topic: RoadmapTopicEntity, viewModel: VoyageViewModel) {
     if (topic.completedAtMillis != null) return
     var text by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val playCue = LocalVoyageCue.current
     SectionCard("Recall check", subtitle = "Without looking, write what you learned (at least ${LearningRepository.RECALL_WORDS} words). It is saved in your Captain's Log.") {
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4)
-        Button(enabled = LearningRepository.isRealRecall(text), onClick = { scope.launch { viewModel.submitRecall(topic, text) } }) { Text("Complete topic") }
+        Button(enabled = LearningRepository.isRealRecall(text), onClick = { scope.launch {
+            if (viewModel.submitRecall(topic, text)) playCue(VoyageCue.BELL)
+        } }) { Text("Complete topic") }
     }
 }
 
@@ -329,6 +343,7 @@ fun CardsScreen(onBack: () -> Unit, viewModel: VoyageViewModel = viewModel(facto
     val cards by viewModel.dueCards.collectAsStateWithLifecycle()
     val card = cards.firstOrNull()
     var shown by remember(card?.id) { mutableStateOf(false) }
+    val playCue = LocalVoyageCue.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { BackTitle("Vivre Cards", onBack) }
         if (card == null) {
@@ -337,7 +352,7 @@ fun CardsScreen(onBack: () -> Unit, viewModel: VoyageViewModel = viewModel(facto
         }
         item {
             SectionCard(card.question, subtitle = "${cards.size} to go") {
-                if (!shown) Button(onClick = { shown = true }) { Text("Show answer") }
+                if (!shown) Button(onClick = { playCue(VoyageCue.TAP); shown = true }) { Text("Show answer") }
                 else {
                     Text(card.answer, style = MaterialTheme.typography.bodyLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

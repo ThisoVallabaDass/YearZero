@@ -10,14 +10,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.service.GuardianKeepAliveService
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
+import com.yearzero.app.core.ui.motion.VoyageEffectsHost
 import com.yearzero.app.feature.finance.capture.PaymentListener
 import com.yearzero.app.ui.navigation.YearZeroApp
 
@@ -35,7 +40,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             YearZeroTheme(mode) {
-                YearZeroApp(requestedTab = requestedTab, onTabRequestHandled = { requestedTab = null })
+                val light = MaterialTheme.colorScheme.background.luminance() > .5f
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
+                VoyageEffectsHost(settings) {
+                    YearZeroApp(requestedTab = requestedTab, onTabRequestHandled = { requestedTab = null })
+                }
             }
         }
 

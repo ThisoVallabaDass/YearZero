@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yearzero.app.core.ui.theme.ThemeMode
+import com.yearzero.app.core.ui.motion.VoyageEffects
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -27,7 +29,21 @@ class SettingsStore(context: Context) {
         store.edit { it[THEME_MODE] = mode.name }
     }
 
+    val voyageEffects: Flow<VoyageEffects> = store.data.map { prefs ->
+        VoyageEffects(motion = prefs[MOTION] ?: true, sound = prefs[SOUND] ?: true)
+    }
+
+    suspend fun setVoyageMotion(enabled: Boolean) {
+        store.edit { it[MOTION] = enabled }
+    }
+
+    suspend fun setVoyageSound(enabled: Boolean) {
+        store.edit { it[SOUND] = enabled }
+    }
+
     private companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val MOTION = booleanPreferencesKey("voyage_motion")
+        val SOUND = booleanPreferencesKey("voyage_sound")
     }
 }

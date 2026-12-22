@@ -36,6 +36,11 @@ import com.yearzero.app.core.service.Overlays
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.motion.HoldToConfirmButton
 import com.yearzero.app.core.ui.motion.LiquidHeart
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
+import com.yearzero.app.core.ui.motion.VoyageEffectsHost
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
 import kotlinx.coroutines.delay
@@ -84,13 +89,14 @@ private fun WaterTakeoverHost(context: Context, onDone: () -> Unit) {
 
 @Composable
 fun WaterTakeoverContent(status: HydrationStatus, onLog: (Int) -> Unit, onPostpone: () -> Unit) {
+    val playCue = LocalVoyageCue.current
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("Water break, captain", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            HarborBanner("Water break", "Refuel your voyage", HarborScene.SHIP)
             Spacer(Modifier.height(8.dp))
             Text(
                 "${status.consumedMl} / ${status.goalMl} ml · ${status.behindMl} ml behind pace",
@@ -98,14 +104,14 @@ fun WaterTakeoverContent(status: HydrationStatus, onLog: (Int) -> Unit, onPostpo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(28.dp))
-            LiquidHeart(progress = status.progress, size = 168.dp, color = WaterBlue)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(18.dp))
+            LiquidHeart(progress = status.progress, size = 112.dp, color = WaterBlue)
+            Spacer(Modifier.height(18.dp))
             Text("Drink now and log it to clear this screen.", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(250, 500, 750).forEach { ml ->
-                    Button(onClick = { onLog(ml) }, modifier = Modifier.weight(1f)) { Text("+$ml") }
+                    Button(onClick = { playCue(VoyageCue.WATER); onLog(ml) }, modifier = Modifier.weight(1f)) { Text("+$ml") }
                 }
             }
             Spacer(Modifier.height(28.dp))
@@ -130,7 +136,7 @@ class HydrationTakeoverActivity : ComponentActivity() {
         setContent {
             val mode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
             BackHandler { /* Log water or postpone; back does not dismiss. */ }
-            YearZeroTheme(mode) { WaterTakeoverHost(this@HydrationTakeoverActivity, onDone = { finish() }) }
+            YearZeroTheme(mode) { VoyageEffectsHost(container.settings) { WaterTakeoverHost(this@HydrationTakeoverActivity, onDone = { finish() }) } }
         }
     }
 

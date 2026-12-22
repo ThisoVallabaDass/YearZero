@@ -10,6 +10,15 @@ It has no server, no account and no ads. Everything is stored on your phone. AI 
 
 The app has five tabs, each with a One Piece-style name.
 
+### Living harbor interface
+
+The interface uses original nautical artwork: a rocking explorer ship, a brass compass beacon,
+an island chart, a lighthouse and a treasure chest. The illustrations and ocean motion are drawn
+locally in Compose; no network requests are made for them. Deck → **Appearance & effects**
+lets you choose the theme, turn off the new ocean animations, switch the original short sound
+cues on or off, and preview the ship's bell. Interaction sounds respect silent/vibrate mode and
+do not play continuously in the background.
+
 - **Deck (home):** today's day cycle, water, unlocks and screen time, the next roadmap topic, Nila's verdict, and a light/dark theme switch.
 - **Nila:** a daily verdict that compares today with your own recent days. Also a 7-day Berries (XP) chart, the Captain's Log (Markdown notes) and Den Den Mushi chats.
 - **Voyage (learning):** dated learning roadmaps researched from Wikipedia, a daily topic reminder, lessons, quizzes and written recall, Vivre Cards (flashcards on a 1/3/7/14/30-day schedule), streaks, weak concepts, and search over your notes and saved pages.

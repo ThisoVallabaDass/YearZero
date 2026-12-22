@@ -278,18 +278,23 @@ fun GlideNavBar(tabs: List<GlideTab>, selectedIndex: Int, onSelect: (Int) -> Uni
     var previous by remember { mutableIntStateOf(selectedIndex) }
     val movingRight = selectedIndex >= previous
     SideEffect { previous = selectedIndex }
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp, modifier = modifier) {
-        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(76.dp)) {
+    val motion = LocalVoyageEffects.current.motion
+    val rail = MaterialTheme.colorScheme.outlineVariant
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
+        BoxWithConstraints(Modifier.fillMaxWidth().drawBehind {
+            drawLine(rail, Offset.Zero, Offset(size.width, 0f), 1f)
+        }.windowInsetsPadding(WindowInsets.navigationBars).height(66.dp)) {
             val tabW = maxWidth / tabs.size
             val pillW = 64.dp
             val inset = (tabW - pillW) / 2
             val lead = spring<Dp>(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)
             val trail = spring<Dp>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
-            val left by animateDpAsState(tabW * selectedIndex + inset, if (movingRight) trail else lead, label = "pillLeft")
-            val right by animateDpAsState(tabW * selectedIndex + inset + pillW, if (movingRight) lead else trail, label = "pillRight")
+            val left by animateDpAsState(tabW * selectedIndex + inset, if (!motion) tween(0) else if (movingRight) trail else lead, label = "pillLeft")
+            val right by animateDpAsState(tabW * selectedIndex + inset + pillW, if (!motion) tween(0) else if (movingRight) lead else trail, label = "pillRight")
             Box(
-                Modifier.offset(x = left, y = 10.dp).width((right - left).coerceAtLeast(pillW)).height(32.dp)
-                    .clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)
+                Modifier.offset(x = left, y = 6.dp).width((right - left).coerceAtLeast(pillW)).height(33.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .55f), RoundedCornerShape(10.dp))
             )
             Row(Modifier.fillMaxSize()) {
                 tabs.forEachIndexed { index, tab ->
@@ -302,7 +307,7 @@ fun GlideNavBar(tabs: List<GlideTab>, selectedIndex: Int, onSelect: (Int) -> Uni
                             .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
                             BadgedBox(badge = {
                                 if (tab.badgeCount > 0) {

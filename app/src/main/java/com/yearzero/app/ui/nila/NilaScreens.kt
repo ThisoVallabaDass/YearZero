@@ -55,6 +55,10 @@ import com.yearzero.app.core.network.AiProvider
 import com.yearzero.app.core.network.AiMode
 import com.yearzero.app.core.time.Times
 import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.theme.PirateColors
 import com.yearzero.app.feature.nila.NilaRules
@@ -86,9 +90,10 @@ fun NilaScreen(
     val berryWeek by viewModel.berryWeek.collectAsStateWithLifecycle()
     var question by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val playCue = LocalVoyageCue.current
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Nila", style = MaterialTheme.typography.headlineLarge) }
+        item { HarborBanner("Nila", "Your first mate", HarborScene.BEACON, detail = ai.mode.label) }
         item {
             val t = today
             SectionCard(t?.verdict?.headline ?: "No day recorded yet", containerColor = MaterialTheme.colorScheme.primaryContainer) {
@@ -104,11 +109,12 @@ fun NilaScreen(
         }
         if (berryWeek.isNotEmpty()) item { BountyWeek(berryWeek, bounty) }
         item {
-            SectionCard("Den Den Mushi", subtitle = "AI mode: ${ai.mode.label}") {
+            SectionCard("Ship's radio", subtitle = "AI mode: ${ai.mode.label}") {
                 if (ai.mode == AiMode.CONNECTED) Text("Your current message may be sent to a cloud AI. Saved life records, notes and chat history stay local.", style = MaterialTheme.typography.bodySmall)
                 if (!ai.anyConfigured) Text("Nila answers using offline rules and local data.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth(), label = { Text("Ask Nila") })
                 Button(enabled = question.isNotBlank(), onClick = {
+                    playCue(VoyageCue.TAP)
                     val text = question
                     question = ""
                     scope.launch {

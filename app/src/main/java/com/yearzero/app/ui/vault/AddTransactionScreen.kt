@@ -55,6 +55,8 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.feature.finance.FinancePreferences
 import com.yearzero.app.feature.finance.domain.rankQuickCategories
 import com.yearzero.app.core.ui.motion.ProgressButton
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.motion.magnetic
 import kotlinx.coroutines.delay
 import java.util.UUID
@@ -66,6 +68,7 @@ import java.util.UUID
 @Composable
 fun AddTransactionScreen(state: VaultState, viewModel: VaultViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
+    val playCue = LocalVoyageCue.current
     val focusManager = LocalFocusManager.current
     val amountFocus = remember { FocusRequester() }
     val prefs = remember { context.appContainer.financePreferences }
@@ -128,6 +131,7 @@ fun AddTransactionScreen(state: VaultState, viewModel: VaultViewModel, onBack: (
             saving = false
             when (result) {
                 InsertResult.Inserted -> {
+                    playCue(VoyageCue.BELL)
                     prefs.recentAccountId = accountId
                     duplicate = null
                     attemptId = UUID.randomUUID().toString()

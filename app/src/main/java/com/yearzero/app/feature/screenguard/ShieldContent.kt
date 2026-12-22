@@ -25,6 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yearzero.app.core.service.Overlays
 import com.yearzero.app.core.ui.icons.PirateIcons
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
+import com.yearzero.app.core.ui.motion.LocalVoyageCue
+import com.yearzero.app.core.ui.motion.VoyageCue
 
 /** "Log Pose Locked": shown over a blocked app (limit, open-burst cooldown or bedtime lock). */
 object ScreenShield {
@@ -34,22 +38,15 @@ object ScreenShield {
 
 @Composable
 fun ShieldContent(appLabel: String, reason: String, onLeave: () -> Unit) {
+    val playCue = LocalVoyageCue.current
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(96.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        PirateIcons.LogPose, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(52.dp)
-                    )
-                }
-            }
+            HarborBanner("Course locked", "Stay on heading", HarborScene.LIGHTHOUSE)
             Spacer(Modifier.height(22.dp))
-            Text("Log Pose Locked", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(appLabel, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(16.dp))
@@ -62,7 +59,7 @@ fun ShieldContent(appLabel: String, reason: String, onLeave: () -> Unit) {
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(32.dp))
-            Button(onClick = onLeave, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Button(onClick = { playCue(VoyageCue.TAP); onLeave() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Text("Back to my course")
             }
         }

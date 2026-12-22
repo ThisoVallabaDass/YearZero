@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.yearzero.app.appContainer
 import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.ui.components.SectionCard
+import com.yearzero.app.core.ui.components.HarborBanner
+import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.motion.LiquidHeart
 import com.yearzero.app.core.ui.motion.ProgressButton
@@ -83,7 +85,7 @@ internal fun VaultPage(title: String, onBack: (() -> Unit)?, content: @Composabl
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (onBack != null) BackTitle(title, onBack) else Text(title, style = MaterialTheme.typography.headlineMedium)
+        if (onBack != null) BackTitle(title, onBack) else HarborBanner(title, "Manage your treasure", HarborScene.TREASURE)
         content()
     }
 }

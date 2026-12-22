@@ -22,6 +22,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.yearzero.app.appContainer
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
+import com.yearzero.app.core.ui.motion.VoyageEffectsHost
 import java.lang.ref.WeakReference
 
 /**
@@ -62,7 +63,7 @@ object Overlays {
             current = window
             val themed: @Composable (() -> Unit) -> Unit = { dismiss ->
                 val mode by context.appContainer.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-                YearZeroTheme(mode) { content(dismiss) }
+                YearZeroTheme(mode) { VoyageEffectsHost(context.appContainer.settings) { content(dismiss) } }
             }
             if (!window.show(themed)) current = null
         }

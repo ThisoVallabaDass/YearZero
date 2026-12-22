@@ -31,6 +31,27 @@ object PirateIcons {
             pathBuilder = block
         ).build()
 
+    /** Original two-sail explorer icon. */
+    val ExplorerShip: ImageVector by lazy {
+        outline("ExplorerShip") {
+            moveTo(3f, 15f); lineTo(21f, 15f); lineTo(17.5f, 19f); lineTo(7f, 19f); close()
+            moveTo(11f, 2.5f); lineTo(11f, 15f); moveTo(9f, 5f); lineTo(3.5f, 13f); lineTo(9f, 13f); close()
+            moveTo(13f, 4f); lineTo(19f, 13f); lineTo(13f, 13f); close()
+            moveTo(2f, 22f); curveTo(4f, 20f, 6f, 20f, 8f, 22f); curveTo(10f, 20f, 14f, 20f, 16f, 22f); curveTo(18f, 20f, 20f, 20f, 22f, 22f)
+        }
+    }
+
+    /** A glowing brass radio lantern — Nila's own nautical symbol. */
+    val SignalLantern: ImageVector by lazy {
+        outline("SignalLantern") {
+            moveTo(9f, 5f); lineTo(9f, 3f); lineTo(15f, 3f); lineTo(15f, 5f)
+            moveTo(7f, 6f); lineTo(17f, 6f); lineTo(19f, 19f); lineTo(5f, 19f); close()
+            moveTo(4f, 21f); lineTo(20f, 21f)
+            moveTo(12f, 8f); lineTo(14.5f, 12.5f); lineTo(12f, 17f); lineTo(9.5f, 12.5f); close()
+            moveTo(2f, 10f); lineTo(4f, 11f); moveTo(22f, 10f); lineTo(20f, 11f)
+        }
+    }
+
     /** Deck tab: a straw hat (brim ellipse, domed crown, band). */
     val StrawHat: ImageVector by lazy {
         outline("StrawHat") {
