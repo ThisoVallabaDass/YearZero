@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -14,7 +15,6 @@ import androidx.navigation.NavType
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.yearzero.app.core.notifications.OpenTab
@@ -80,11 +80,13 @@ const val ROUTE_VAULT_LOCK = "vault_lock"
 private val ID_ARGUMENT = listOf(navArgument("id") { type = NavType.LongType })
 private fun NavBackStackEntry.id(): Long = arguments?.getLong("id") ?: 0L
 
-/** Sub-screens highlight the tab they belong to. */
-private fun tabFor(route: String?): Destination = when (route) {
-    ROUTE_READINESS, ROUTE_APP_LIMITS -> Destination.Discipline
-    else -> Destination.entries.firstOrNull { route == it.route || route?.startsWith(it.route + "_") == true } ?: Destination.Deck
-}
+/**
+ * Which tab to highlight: the last tab home in the back stack, so a screen highlights the tab it
+ * was opened from (the Deck's permission card opens Ship readiness under the Deck). The start
+ * destination is the first tab, so it is the answer when no other tab home is in the stack.
+ */
+internal fun tabIndexFor(stackRoutes: List<String?>, tabRoutes: List<String>): Int =
+    stackRoutes.asReversed().firstNotNullOfOrNull { route -> tabRoutes.indexOf(route).takeIf { it >= 0 } } ?: 0
 
 private fun NavHostController.openTab(route: String) {
     navigate(route) {
@@ -97,8 +99,8 @@ private fun NavHostController.openTab(route: String) {
 @Composable
 fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = {}) {
     val navController = rememberNavController()
-    val backStack by navController.currentBackStackEntryAsState()
-    val selected = tabFor(backStack?.destination?.route).ordinal
+    val backStack by navController.currentBackStack.collectAsState()
+    val selected = tabIndexFor(backStack.map { it.destination.route }, Destination.entries.map { it.route })
 
     LaunchedEffect(requestedTab) {
         val tab = requestedTab ?: return@LaunchedEffect
@@ -120,7 +122,12 @@ fun YearZeroApp(requestedTab: String? = null, onTabRequestHandled: () -> Unit = 
             GlideNavBar(
                 tabs = Destination.entries.map { GlideTab(it.label, it.icon) },
                 selectedIndex = selected,
-                onSelect = { index -> navController.openTab(Destination.entries[index].route) }
+                onSelect = { index ->
+                    val route = Destination.entries[index].route
+                    // Tapping the tab you are on goes back to its home screen.
+                    if (index == selected) navController.popBackStack(route, inclusive = false)
+                    else navController.openTab(route)
+                }
             )
         }
     ) { padding ->

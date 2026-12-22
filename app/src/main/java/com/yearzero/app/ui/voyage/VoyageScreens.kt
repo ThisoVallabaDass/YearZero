@@ -43,8 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -353,6 +356,14 @@ fun KnowledgeSearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit, viewMo
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<KnowledgeChunkEntity>?>(null) }
     val uri = LocalUriHandler.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // Ready to type on a fresh open; coming back from a note keeps the keyboard down.
+        if (query.isEmpty()) {
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
+    }
     LaunchedEffect(query) {
         if (query.isBlank()) { results = null; return@LaunchedEffect }
         delay(250) // Wait for a pause in typing.
@@ -361,7 +372,7 @@ fun KnowledgeSearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit, viewMo
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { BackTitle("Search notes", onBack) }
         item {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                 label = { Text("Your notes, recalls and research pages") })
         }
         val found = results
