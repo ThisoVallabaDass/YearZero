@@ -26,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** The standard parchment card used across tabs. */
@@ -62,17 +64,24 @@ fun SectionCard(
 
 /** A big number with a small label underneath. */
 @Composable
-fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+fun Stat(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    valueStyle: TextStyle = MaterialTheme.typography.headlineSmall
+) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = valueStyle, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
 fun StatRow(vararg stats: Pair<String, String>) {
+    // On a 360 dp phone four stats get about 75 dp each; the smaller size keeps "5h 32m" on one line.
+    val valueStyle = if (stats.size >= 4) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        stats.forEach { (value, label) -> Stat(value, label, Modifier.weight(1f)) }
+        stats.forEach { (value, label) -> Stat(value, label, Modifier.weight(1f), valueStyle) }
     }
 }
 

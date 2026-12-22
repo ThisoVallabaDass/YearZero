@@ -313,11 +313,8 @@ private fun WaterSection(
             IconButton(onClick = { viewModel.setWaterGoal(config.goalMl + 250) }) { Icon(Icons.Default.Add, "More") }
         }
         Text("Remind every", style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(30, 45, 60, 90).forEach { m ->
-                FilterChip(selected = config.intervalMinutes == m, onClick = { viewModel.setWaterInterval(m) }, label = { Text("$m min") })
-            }
-        }
+        // Wraps on narrow phones (360 dp) instead of squeezing the last chip.
+        ChipChoice(listOf(30, 45, 60, 90), config.intervalMinutes, { "$it min" }) { viewModel.setWaterInterval(it) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Full-screen takeover")
