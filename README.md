@@ -97,4 +97,4 @@ ui/        the Compose screens for each tab
 
 ## License
 
-To be decided before the first release.
+[MIT](LICENSE). Parts adapted from Intellora keep that project's MIT copyright notice.
