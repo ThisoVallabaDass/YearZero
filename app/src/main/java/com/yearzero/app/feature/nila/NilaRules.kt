@@ -16,6 +16,11 @@ data class Verdict(
 
 /** Always-free, offline judgement of one day against your own recent days (Architecture.md 4.8). */
 object NilaRules {
+    /** What a finished day pays; lessons, cards, training and meals pay at once and keep their own rates. */
+    const val BERRIES_WATER = 20
+    const val BERRIES_SLEEP = 20
+    const val BERRIES_CLEAN_DAY = 15
+
     private const val SLEEP_GOOD = 7 * 60
     private const val SLEEP_POOR = 6 * 60
     private const val LATE_LIMIT = 30

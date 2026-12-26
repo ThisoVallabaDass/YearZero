@@ -13,13 +13,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yearzero.app.R
+import com.yearzero.app.core.ui.scene.SceneSettings
 import com.yearzero.app.core.data.SettingsStore
 
-data class VoyageEffects(val motion: Boolean = true, val sound: Boolean = true)
+data class VoyageEffects(val motion: Boolean = true, val sound: Boolean = false)
 enum class VoyageCue(val resource: Int) {
     TAP(R.raw.harbor_tap), BELL(R.raw.harbor_bell), WATER(R.raw.harbor_water), DEPARTURE(R.raw.harbor_departure)
 }
 
+val LocalSceneSettings = staticCompositionLocalOf { SceneSettings() }
 val LocalVoyageEffects = staticCompositionLocalOf { VoyageEffects(sound = false) }
 val LocalVoyageCue = staticCompositionLocalOf<(VoyageCue) -> Unit> { {} }
 
@@ -39,11 +41,12 @@ private class HarborAudio(context: Context) {
         sounds = VoyageCue.entries.associateWith { pool.load(context, it.resource, 1) }
     }
 
-    fun play(cue: VoyageCue) {
+    fun play(cue: VoyageCue, volume: Float) {
         val id = sounds[cue] ?: return
         // Never change volume or override silent/vibrate mode.
         if (manager?.ringerMode != AudioManager.RINGER_MODE_NORMAL || id !in ready) return
-        pool.play(id, .42f, .42f, 1, 0, 1f)
+        val gain = volume * .7f
+        pool.play(id, gain, gain, 1, 0, 1f)
     }
 
     fun release() = pool.release()
@@ -51,12 +54,17 @@ private class HarborAudio(context: Context) {
 
 @Composable
 fun VoyageEffectsHost(settings: SettingsStore, content: @Composable () -> Unit) {
-    val effects by settings.voyageEffects.collectAsStateWithLifecycle(initialValue = VoyageEffects(sound = false))
+    val scene by settings.scene.collectAsStateWithLifecycle(initialValue = null)
+    val savedEffects by settings.voyageEffects.collectAsStateWithLifecycle(initialValue = null)
+    // Read both preferences before creating a GL surface or starting an entrance.
+    val options = scene ?: return
+    val effects = savedEffects ?: return
     val context = LocalContext.current.applicationContext
     val audio = remember(context, effects.sound) { if (effects.sound) runCatching { HarborAudio(context) }.getOrNull() else null }
     DisposableEffect(audio) { onDispose { audio?.release() } }
     CompositionLocalProvider(
+        LocalSceneSettings provides options,
         LocalVoyageEffects provides effects,
-        LocalVoyageCue provides { cue -> audio?.play(cue) }
+        LocalVoyageCue provides { cue -> audio?.play(cue, options.volume) }
     ) { content() }
 }

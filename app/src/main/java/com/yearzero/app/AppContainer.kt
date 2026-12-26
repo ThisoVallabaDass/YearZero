@@ -6,6 +6,9 @@ import com.yearzero.app.core.database.YearZeroDatabase
 import com.yearzero.app.core.network.AiSettings
 import com.yearzero.app.core.network.LlmRouter
 import com.yearzero.app.core.security.SecretVault
+import com.yearzero.app.core.service.PaymentGuard
+import com.yearzero.app.feature.browse.BrowseSettings
+import com.yearzero.app.feature.browse.BrowseTriggers
 import com.yearzero.app.feature.daycycle.RoutineSettings
 import com.yearzero.app.feature.daycycle.SleepTracker
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
@@ -29,6 +32,7 @@ import com.yearzero.app.feature.learning.WikipediaResearch
 import com.yearzero.app.feature.learning.WorkManagerLearningJobs
 import com.yearzero.app.feature.nila.CaptainsLog
 import com.yearzero.app.feature.nila.LifeAnalyzer
+import com.yearzero.app.feature.nila.NilaActions
 import com.yearzero.app.feature.nila.NilaChat
 import com.yearzero.app.feature.screenguard.ScreenGuardRepository
 import com.yearzero.app.feature.screenguard.ScreenUsageReader
@@ -57,8 +61,9 @@ class AppContainer(context: Context) {
 
     // Screen guard
     val screenUsage: ScreenUsageReader by lazy { ScreenUsageReader(appContext) }
+    val paymentGuard: PaymentGuard by lazy { PaymentGuard(appContext, screenUsage) }
     val screenGuard: ScreenGuardRepository by lazy {
-        ScreenGuardRepository(appContext, database.screenGuardDao(), dayCycleRepository)
+        ScreenGuardRepository(appContext, database.screenGuardDao(), dayCycleRepository, paymentGuard)
     }
 
     // Hydration
@@ -67,12 +72,16 @@ class AppContainer(context: Context) {
         HydrationRepository(database.waterDao(), dayCycleRepository, hydrationSettings, routine)
     }
 
-    // Impulse guardian
+    // Urge reset
     val impulseSettings: ImpulseSettings by lazy { ImpulseSettings(appContext) }
     val impulse: ImpulseRepository by lazy {
         val installedAt = appContext.packageManager.getPackageInfo(appContext.packageName, 0).firstInstallTime
         ImpulseRepository(database.impulseDao(), dayCycleRepository, installedAt)
     }
+
+    // Browsing shield and check-ins
+    val browseSettings: BrowseSettings by lazy { BrowseSettings(appContext) }
+    val browseTriggers: BrowseTriggers by lazy { BrowseTriggers(appContext, this) }
 
     // AI
     val aiSettings: AiSettings by lazy { AiSettings(appContext, secretVault) }
@@ -111,5 +120,10 @@ class AppContainer(context: Context) {
         )
     }
     val captainsLog: CaptainsLog by lazy { CaptainsLog(database.nilaDao(), learning) }
-    val nilaChat: NilaChat by lazy { NilaChat(database.nilaDao(), lifeAnalyzer, learning, llm) }
+    val nilaChat: NilaChat by lazy {
+        NilaChat(
+            database.nilaDao(), lifeAnalyzer, learning, llm, aiSettings,
+            NilaActions(hydration, health, dayCycleRepository, captainsLog), captainsLog
+        )
+    }
 }

@@ -22,6 +22,10 @@ data class CloudPrompt(val system: String, val messages: List<LlmMessage>)
 /** No provider is set up, or every configured one failed. The message is safe to show. */
 class LlmException(message: String) : IOException(message)
 
+/** Why no provider was even tried: the user chose Offline, or chose AI without setting one up. */
+const val AI_OFF_BY_CHOICE = "AI is offline by choice."
+const val AI_NOT_SET_UP = "No permitted AI provider is set up yet."
+
 /** Ported from Intellora's llm_service.py: local first, then free cloud tiers, with JSON repair. */
 class LlmRouter(private val settings: AiSettings) {
 
@@ -31,16 +35,17 @@ class LlmRouter(private val settings: AiSettings) {
                      cloudPrompt: CloudPrompt? = null): LlmReply {
         val config = settings.current()
         val route = config.route()
-        if (route.isEmpty()) throw LlmException(if (config.mode == AiMode.OFFLINE) "AI is offline by choice." else "No permitted AI provider is set up yet.")
+        if (route.isEmpty()) throw LlmException(if (config.mode == AiMode.OFFLINE) AI_OFF_BY_CHOICE else AI_NOT_SET_UP)
         val errors = ArrayList<String>()
         for (provider in route) {
             try {
-                val model = config.modelFor(provider)
-                // Recheck permission immediately before every request, including after a retry.
-                val text = withRetry {
-                    if (provider !in settings.current().route()) throw IOException("AI permission changed.")
-                    val payload = if (provider == AiProvider.OLLAMA) null else cloudPrompt
-                    call(provider, config, model, payload?.system ?: system, payload?.messages ?: messages, json, maxTokens)
+                val (model, text) = firstWorking(config.modelsFor(provider)) { model, retries ->
+                    // Recheck permission immediately before every request, including after a retry.
+                    withRetry(retries) {
+                        if (provider !in settings.current().route()) throw IOException("AI permission changed.")
+                        val payload = if (provider == AiProvider.OLLAMA) null else cloudPrompt
+                        call(provider, config, model, payload?.system ?: system, payload?.messages ?: messages, json, maxTokens)
+                    }
                 }
                 if (text.isBlank()) throw IOException("empty reply")
                 return LlmReply(text.trim(), provider, model)
@@ -86,13 +91,13 @@ class LlmRouter(private val settings: AiSettings) {
         throw LlmException("The AI could not produce usable content: $problem")
     }
 
-    private suspend fun withRetry(block: suspend () -> String): String {
+    private suspend fun withRetry(retries: Int, block: suspend () -> String): String {
         var attempt = 0
         while (true) {
             try {
                 return withContext(Dispatchers.IO) { block() }
             } catch (e: HttpStatusException) {
-                if (e.code !in RETRYABLE || attempt >= 2) throw e
+                if (e.code !in RETRYABLE || attempt >= retries) throw e
             }
             attempt++
             delay(attempt * 1_500L)
@@ -119,8 +124,20 @@ class LlmRouter(private val settings: AiSettings) {
         else -> e.message ?: e.javaClass.simpleName
     }
 
-    private companion object {
-        val RETRYABLE = setOf(429, 500, 502, 503, 504)
+    companion object {
+        private val RETRYABLE = setOf(429, 500, 502, 503, 504)
+
+        /** Moves to the next model at once when one is busy, over its limit or gone; only the last is retried. */
+        suspend fun firstWorking(models: List<String>, ask: suspend (model: String, retries: Int) -> String): Pair<String, String> {
+            for (model in models.dropLast(1)) {
+                try {
+                    return model to ask(model, 0)
+                } catch (e: HttpStatusException) {
+                    if (e.code !in RETRYABLE && e.code != 404) throw e
+                }
+            }
+            return models.last().let { it to ask(it, 2) }
+        }
     }
 }
 

@@ -57,6 +57,12 @@ fun AppLimitsScreen(onBack: () -> Unit, viewModel: DisciplineViewModel = viewMod
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             Text("Add app limit", style = MaterialTheme.typography.headlineSmall)
         }
+        Text(
+            "Payment apps aren't listed. YearZero never covers them.",
+            Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         ExpandingSearchField(query = query, onQueryChange = { query = it }, modifier = Modifier.padding(horizontal = 20.dp), label = "Search apps")
         if (apps.isEmpty()) {
             Text("Loading apps…", Modifier.padding(20.dp))

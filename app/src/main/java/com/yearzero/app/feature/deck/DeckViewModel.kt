@@ -11,7 +11,9 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.permissions.ShipPermission
 import com.yearzero.app.core.permissions.ShipPermissions
 import com.yearzero.app.core.time.Times
+import com.yearzero.app.core.ui.scene.SceneSettings
 import com.yearzero.app.core.ui.theme.ThemeMode
+import com.yearzero.app.feature.daycycle.NightWatch
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.WakeResult
 import com.yearzero.app.feature.hydration.HydrationStatus
@@ -43,6 +45,15 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
 
     val dueTopics: StateFlow<List<RoadmapTopicEntity>> = c.learning.observeDueTopics()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val roadmaps = c.learning.dao.observeRoadmaps()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cardsDue = c.learning.observeDueCards().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun setScene(change: (SceneSettings) -> SceneSettings) {
+        viewModelScope.launch { c.settings.setScene(change) }
+    }
 
     val bounty: StateFlow<Int> = c.database.nilaDao().observeBounty()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -91,7 +102,9 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
     fun wakeUpNow() {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            // Without "Going to sleep", last night's rest still says when it began.
             val pendingSleep = c.routine.current().pendingSleepStart?.takeIf { now - it in 0..(16 * Times.HOUR) }
+                ?: c.sleepTracker.night.value?.bedtime?.takeIf { now - it in NightWatch.ENOUGH..(16 * Times.HOUR) }
             _message.value = when (c.dayCycleRepository.manualWake(now, pendingSleep)) {
                 is WakeResult.Started -> "New day started. Fair winds, captain."
                 is WakeResult.AlreadyAwake -> "Today's day cycle has already started."
@@ -101,7 +114,10 @@ class DeckViewModel(private val app: Application, private val c: AppContainer) :
     }
 
     fun logWater(ml: Int) {
-        viewModelScope.launch(Dispatchers.IO) { c.hydration.log(ml) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val logged = c.hydration.log(ml)
+            _message.value = "Added $ml ml · ${logged.consumedMl} / ${logged.goalMl} ml"
+        }
     }
 
     fun messageShown() {

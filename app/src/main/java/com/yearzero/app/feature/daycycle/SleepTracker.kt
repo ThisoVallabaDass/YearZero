@@ -24,10 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/**
- * Runs once each morning on the first unlock (Architecture.md 4.1): infers last night's sleep
- * from screen-off time, opens today's cycle at the inferred wake-up, and asks for a 1-tap confirm.
- */
+/** Observe at lock/unlock boundaries, then check the thresholds without keeping the CPU awake. */
 class SleepTracker(
     private val context: Context,
     private val dayCycles: DayCycleRepository,
@@ -36,47 +33,52 @@ class SleepTracker(
 ) {
     private val lock = Mutex()
 
-    suspend fun onUnlock(now: Long = System.currentTimeMillis()) = lock.withLock {
+    private val live = kotlinx.coroutines.flow.MutableStateFlow<NightReport?>(null)
+    val night: kotlinx.coroutines.flow.StateFlow<NightReport?> = live
+
+    suspend fun refresh(now: Long = System.currentTimeMillis()): Boolean = lock.withLock {
         val here = Times.at(now)
-        if (here.hour !in MORNING_START_HOUR until MORNING_END_HOUR) return@withLock
-        val today = here.toLocalDate()
-        val settings = routine.current()
-        if (settings.lastSleepCheckDate == today.toString()) return@withLock
-
-        val existing = dayCycles.byLogicalDate(today)
-        if (existing != null && existing.sleepSource != SleepSource.AUTO) {
-            routine.setLastSleepCheckDate(today.toString())
-            return@withLock
+        val date = here.toLocalDate()
+        val today = if (here.hour >= 22) date.plusDays(1) else date
+        if (here.hour in 15..21 || !usage.hasAccess() || android.os.Build.VERSION.SDK_INT < 28) {
+            live.value = null
+            return@withLock false
         }
-
-        val windowStart = today.minusDays(1).atTime(NIGHT_START_HOUR, 0).atZone(Times.zone()).toInstant().toEpochMilli()
-        val guess = if (usage.hasAccess()) {
-            SleepInference.longestSleep(usage.screenStateEvents(windowStart, now), windowStart, now)
-        } else null
-
-        val wakeAt = guess?.wakeAtMillis?.takeIf { Times.at(it).toLocalDate() == today } ?: now
-        val sleepStart = settings.pendingSleepStart?.takeIf { it in windowStart until wakeAt }
-            ?: guess?.sleepStartMillis?.takeIf { it < wakeAt }
-
-        val cycle = dayCycles.recordWake(wakeAt, sleepStart, SleepSource.INFERRED)
+        val settings = routine.current()
+        if (settings.lastSleepCheckDate == today.toString() ||
+            dayCycles.byLogicalDate(today)?.sleepSource?.let { it != SleepSource.AUTO } == true) {
+            live.value = null
+            return@withLock false
+        }
+        val zone = Times.zone()
+        val start = today.minusDays(1).atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        val morning = today.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
+        val events = try {
+            usage.events(start - 3 * 3_600_000L, now + 1)
+        } catch (_: SecurityException) {
+            live.value = null
+            return@withLock false
+        }
+        val report = NightWatch.evaluate(events, start, morning, now)
+        live.value = report
+        val wake = report?.wake ?: return@withLock false
+        val bedtime = settings.pendingSleepStart?.takeIf { it in (start - 2 * 3_600_000L) until wake }
+            ?: report.bedtime ?: return@withLock false
+        val cycle = dayCycles.recordNight(wake, bedtime, report) ?: return@withLock false
         routine.setPendingSleepStart(null)
         routine.setLastSleepCheckDate(today.toString())
+        live.value = null
         SleepNotifier.showMorningPrompt(context, cycle)
-    }
-
-    private companion object {
-        const val MORNING_START_HOUR = 4
-        const val MORNING_END_HOUR = 14
-        const val NIGHT_START_HOUR = 20
+        true
     }
 }
 
 object SleepNotifier {
     fun showMorningPrompt(context: Context, cycle: DayCycleEntity) {
         val slept = cycle.sleptMillis()
-        val title = if (slept != null) "Slept ${Times.formatDuration(slept)}" else "Good morning, captain"
+        val title = if (slept != null) "Estimated sleep · ${Times.formatDuration(slept)}" else "Good morning, captain"
         val text = if (slept != null && cycle.sleepStartMillis != null) {
-            "${Times.formatTime(cycle.sleepStartMillis)} – ${Times.formatTime(cycle.wakeAtMillis)}. Confirm or adjust."
+            "${Times.formatTime(cycle.sleepStartMillis)} – ${Times.formatTime(cycle.wakeAtMillis)} · ${cycle.nightChecks} checks · ${cycle.nightResets} resets"
         } else {
             "Woke up at ${Times.formatTime(cycle.wakeAtMillis)}? Confirm or adjust."
         }

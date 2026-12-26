@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.Switch
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,30 +37,30 @@ import com.yearzero.app.core.ui.components.HarborBanner
 import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.components.StatRow
 import com.yearzero.app.core.ui.motion.HoldToConfirmButton
-import com.yearzero.app.core.ui.motion.ListSkeleton
 import com.yearzero.app.core.ui.motion.LiquidHeart
-import com.yearzero.app.core.ui.motion.SkeletonFadeOff
-import com.yearzero.app.core.ui.motion.LocalVoyageEffects
 import com.yearzero.app.core.ui.motion.LocalVoyageCue
 import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.theme.ThemeMode
-import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.daycycle.data.sleptMillis
-import com.yearzero.app.feature.hydration.HydrationStatus
-import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
 import com.yearzero.app.feature.hydration.WaterBlue
-import com.yearzero.app.feature.learning.data.RoadmapTopicEntity
-import com.yearzero.app.feature.nila.Verdict
-import com.yearzero.app.feature.screenguard.ScreenSummary
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+import com.yearzero.app.core.ui.motion.LocalSceneSettings
+import com.yearzero.app.core.ui.scene.SceneStyle
+import com.yearzero.app.feature.deck.captain.CaptainsDeck
+import com.yearzero.app.feature.deck.captain.DeckNews
+import com.yearzero.app.feature.deck.captain.DeckOrders
+import com.yearzero.app.feature.deck.captain.DeckStage
+import com.yearzero.app.feature.deck.captain.Heading
+import com.yearzero.app.feature.deck.captain.DeckPreferences
+
 @Composable
 fun DeckScreen(
-    onOpenReadiness: () -> Unit,
-    onOpenDiscipline: () -> Unit,
+    stage: DeckStage,
+    onGo: (Heading) -> Unit,
     onOpenTopic: (Long) -> Unit,
-    onOpenNila: () -> Unit,
+    onOpenRoadmap: (Long) -> Unit,
     viewModel: DeckViewModel = viewModel(factory = DeckViewModel.Factory)
 ) {
     LifecycleResumeEffect(Unit) {
@@ -91,59 +87,37 @@ fun DeckScreen(
         }
     }
 
+    val options = LocalSceneSettings.current
+    val roadmaps by viewModel.roadmaps.collectAsStateWithLifecycle()
+    val cards by viewModel.cardsDue.collectAsStateWithLifecycle()
+    val news = DeckNews(
+        loading = state.loading, cycle = state.activeCycle, water = water, streak = streak, screen = screen,
+        missing = missing, topics = dueTopics, cards = cards, roadmaps = roadmaps, bounty = bounty, verdict = verdict
+    )
+    val orders = DeckOrders(
+        onGo, onOpenTopic, onOpenRoadmap, { playCue(VoyageCue.WATER); viewModel.logWater(it) },
+        viewModel::wakeUpNow, viewModel::setThemeMode, viewModel::setVoyageMotion,
+        viewModel::setVoyageSound, viewModel::setScene
+    )
     Box(Modifier.fillMaxSize()) {
-        SkeletonFadeOff(
-            loading = state.loading,
-            skeleton = { ListSkeleton(rows = 3) },
-            content = {
-                DeckContent(
-                    cycle = state.activeCycle,
-                    water = water,
-                    streak = streak,
-                    screen = screen,
-                    missingPermissions = missing,
-                    dueTopics = dueTopics,
-                    bounty = bounty,
-                    verdict = verdict,
-                    onOpenTopic = onOpenTopic,
-                    onOpenNila = onOpenNila,
-                    onWakeUp = viewModel::wakeUpNow,
-                    onLogWater = viewModel::logWater,
-                    onOpenReadiness = onOpenReadiness,
-                    onOpenDiscipline = onOpenDiscipline,
-                    themeMode = themeMode,
-                    onThemeMode = viewModel::setThemeMode,
-                    onMotion = viewModel::setVoyageMotion,
-                    onSound = viewModel::setVoyageSound
-                )
-            }
-        )
+        if (options.style == SceneStyle.LIST) {
+            DeckContent(news, orders, themeMode)
+        } else {
+            CaptainsDeck(stage, news, orders, themeMode)
+        }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
 }
 
 @Composable
-private fun DeckContent(
-    cycle: DayCycleEntity?,
-    water: HydrationStatus,
-    streak: Int,
-    screen: ScreenSummary?,
-    missingPermissions: Int,
-    dueTopics: List<RoadmapTopicEntity>,
-    bounty: Int,
-    verdict: Verdict?,
-    onOpenTopic: (Long) -> Unit,
-    onOpenNila: () -> Unit,
-    onWakeUp: () -> Unit,
-    onLogWater: (Int) -> Unit,
-    onOpenReadiness: () -> Unit,
-    onOpenDiscipline: () -> Unit,
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
-    onMotion: (Boolean) -> Unit,
-    onSound: (Boolean) -> Unit
-) {
-    val play = LocalVoyageCue.current
+private fun DeckContent(news: DeckNews, orders: DeckOrders, themeMode: ThemeMode) {
+    val cycle = news.cycle
+    val water = news.water
+    val screen = news.screen
+    val verdict = news.verdict
+    val missingPermissions = news.missing
+    val onOpenReadiness = { orders.go(Heading.READINESS) }
+    val onOpenDiscipline = { orders.go(Heading.DISCIPLINE) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -151,10 +125,13 @@ private fun DeckContent(
         HarborBanner("Deck", if (cycle == null) "Your voyage awaits" else "Your wake-to-wake voyage",
             HarborScene.SHIP, detail = cycle?.logicalDate?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
 
+        OutlinedButton(onClick = { orders.scene { it.copy(style = SceneStyle.SCENE) } }, modifier = Modifier.fillMaxWidth()) {
+            Text("Open 3D deck")
+        }
         if (missingPermissions > 0) {
             SectionCard(
-                title = "$missingPermissions system${if (missingPermissions == 1) "" else "s"} need permission",
-                subtitle = "Tap to finish setting up the guardian.",
+                title = if (missingPermissions == 1) "1 system needs permission" else "$missingPermissions systems need permission",
+                subtitle = "Tap to finish setting up YearZero.",
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 modifier = Modifier.clickable(onClick = onOpenReadiness)
             ) { }
@@ -162,7 +139,7 @@ private fun DeckContent(
 
         SectionCard(title = "Day cycle", containerColor = MaterialTheme.colorScheme.primaryContainer) {
             if (cycle == null) {
-                Text("No day cycle yet. Hold the button when you wake up to start one.")
+                Text("With Usage access, sustained morning use starts your day automatically.")
             } else {
                 StatRow(
                     Times.formatTime(cycle.wakeAtMillis) to "awake since",
@@ -172,18 +149,18 @@ private fun DeckContent(
         }
 
         // Keyed on the cycle so the button re-arms after a new day starts.
-        key(cycle?.id) {
+        if (cycle?.logicalDate != java.time.LocalDate.now()) key(cycle?.id) {
             HoldToConfirmButton(
-                text = if (cycle == null) "Hold: I woke up" else "Hold: I woke up (start next day)",
-                onConfirm = onWakeUp,
+                text = "Hold to log wake manually",
+                onConfirm = orders.wakeUp,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        SectionCard(title = verdict?.headline ?: "Nila's guidance", modifier = Modifier.clickable(onClick = onOpenNila)) {
+        SectionCard(title = verdict?.headline ?: "Nila's guidance", modifier = Modifier.clickable { orders.go(Heading.NILA) }) {
             verdict?.let { Text("Next: ${it.nextStep}") } ?: Text("Start your day to receive your first verdict.")
-            Text("Bounty: $bounty berries", color = MaterialTheme.colorScheme.secondary)
+            Text("Bounty: ${news.bounty} berries", color = MaterialTheme.colorScheme.secondary)
         }
 
         SectionCard(title = "Water", modifier = Modifier.clickable(onClick = onOpenDiscipline)) {
@@ -203,8 +180,8 @@ private fun DeckContent(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { play(VoyageCue.WATER); onLogWater(250) }, modifier = Modifier.weight(1f)) { Text("+250 ml") }
-                Button(onClick = { play(VoyageCue.WATER); onLogWater(500) }, modifier = Modifier.weight(1f)) { Text("+500 ml") }
+                Button(onClick = { orders.drink(250) }, modifier = Modifier.weight(1f)) { Text("+250 ml") }
+                Button(onClick = { orders.drink(500) }, modifier = Modifier.weight(1f)) { Text("+500 ml") }
             }
         }
 
@@ -216,61 +193,20 @@ private fun DeckContent(
                 StatRow(
                     screen.unlocks.toString() to "unlocks",
                     Times.formatDuration(screen.screenOnMillis) to "screen time",
-                    streak.toString() to "days clean"
+                    news.streak.toString() to "days clean"
                 )
             }
         }
 
-        dueTopics.firstOrNull()?.let { topic ->
+        news.topics.firstOrNull()?.let { topic ->
             SectionCard(
                 title = "Day ${topic.dayNumber}: ${topic.title}",
-                subtitle = if (dueTopics.size > 1) "${dueTopics.size} topics waiting" else "Today's topic",
-                modifier = Modifier.clickable { onOpenTopic(topic.id) }
+                subtitle = if (news.topics.size > 1) "${news.topics.size} topics waiting" else "Today's topic",
+                modifier = Modifier.clickable { orders.openTopic(topic.id) }
             ) { Text(topic.objective) }
         }
 
-        ThemeCard(themeMode, onThemeMode, onMotion, onSound)
+        SectionCard(title = "Appearance & effects") { DeckPreferences(orders, themeMode) }
         Spacer(Modifier.height(8.dp))
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ThemeCard(mode: ThemeMode, onMode: (ThemeMode) -> Unit, onMotion: (Boolean) -> Unit, onSound: (Boolean) -> Unit) {
-    val effects = LocalVoyageEffects.current
-    val playCue = LocalVoyageCue.current
-    SectionCard(title = "Appearance & effects") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeMode.entries.forEach { option ->
-                FilterChip(
-                    selected = mode == option,
-                    onClick = { onMode(option) },
-                    label = {
-                        Text(
-                            when (option) {
-                                ThemeMode.SYSTEM -> "Follow phone"
-                                ThemeMode.LIGHT -> "Parchment Light"
-                                ThemeMode.DARK -> "Grand Line Night"
-                            }
-                        )
-                    }
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Living ocean animations", style = MaterialTheme.typography.titleMedium)
-                Text("Gentle ship, waves and nautical scenes", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = effects.motion, onCheckedChange = onMotion)
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Harbor sound effects", style = MaterialTheme.typography.titleMedium)
-                Text("Original short cues; no background music", style = MaterialTheme.typography.bodySmall)
-            }
-            Switch(checked = effects.sound, onCheckedChange = onSound)
-        }
-        OutlinedButton(onClick = { playCue(VoyageCue.BELL) }, enabled = effects.sound) { Text("Preview ship bell") }
     }
 }

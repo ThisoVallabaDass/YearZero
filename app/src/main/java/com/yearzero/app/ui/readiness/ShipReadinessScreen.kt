@@ -63,9 +63,9 @@ fun ShipReadinessScreen(onBack: () -> Unit, viewModel: DisciplineViewModel = vie
                     FilledTonalButton(onClick = { context.startActivity(ShipPermissions.settingsIntent(context, permission)) }) {
                         Text("Open settings")
                     }
-                    if (permission == ShipPermission.ACCESSIBILITY) {
+                    if (permission == ShipPermission.USAGE_ACCESS || permission == ShipPermission.OVERLAY) {
                         Text(
-                            "In Accessibility, open \"Installed apps\" (or \"Downloaded apps\"), choose YearZero Guardian and turn it on. " +
+                            "Choose YearZero in the list and turn it on. " +
                                 "If Android says the setting is restricted, open App info → ⋮ → Allow restricted settings, then try again.",
                             style = MaterialTheme.typography.bodySmall
                         )

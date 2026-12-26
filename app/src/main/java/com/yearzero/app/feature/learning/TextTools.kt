@@ -103,13 +103,15 @@ object ClozeQuiz {
     private val SENTENCE = Regex("""(?<=[.!?])\s+""")
     private val WORD = Regex("""\p{L}[\p{L}-]{4,}""")
 
-    fun build(text: String, count: Int = 5): List<DraftQuestion> {
+    /** A blank is never a word from [about], which would give the answer away. */
+    fun build(text: String, count: Int = 5, about: String = ""): List<DraftQuestion> {
+        val given = LexicalSearch.terms(about)
         val sentences = text.replace(Regex("""==+[^=\n]+==+|[#*_`>]"""), " ").replace(Regex("""\s+"""), " ")
             .split(SENTENCE).map { it.trim() }
             .filter { s -> s.length in 50..260 && s.last() in ".!?" }
             .distinct()
         val frequency = WORD.findAll(sentences.joinToString(" ")).map { it.value.lowercase() }
-            .filter { it !in LexicalSearch.STOP_WORDS }.groupingBy { it }.eachCount()
+            .filter { w -> w !in LexicalSearch.STOP_WORDS && given.none { related(it, w) } }.groupingBy { it }.eachCount()
         // Key terms recur, but aren't so common that they say nothing.
         val terms = frequency.filterValues { it >= 2 }.keys.sortedWith(compareByDescending<String> { frequency.getValue(it) }.thenBy { it }).take(40)
         if (terms.size < 4) return emptyList()

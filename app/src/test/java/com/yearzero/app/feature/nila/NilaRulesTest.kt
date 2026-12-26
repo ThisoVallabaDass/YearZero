@@ -70,7 +70,9 @@ class NilaRulesTest {
             impulseEvents = 7, impulseLapses = 6, shieldHits = 9, workoutMinutes = 45, cleanMeals = 1, junkMeals = 2, steps = 9_000,
             mealsBought = 3
         )
-        assertEquals(NilaChat.describe(normal), NilaChat.describe(day))
+        // Food, training and steps are named on the card that asks before anything is shared; the rest never is.
+        val shareable = normal.copy(workoutMinutes = 45, cleanMeals = 1, junkMeals = 2, steps = 9_000)
+        assertEquals(NilaChat.describe(shareable), NilaChat.describe(day))
         val text = NilaChat.describe(day).lowercase()
         listOf("impulse", "urge", "block", "shield", "bought").forEach { assertFalse(it in text) }
     }

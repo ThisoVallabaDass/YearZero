@@ -150,6 +150,13 @@ interface LearningDao {
         deleteRoadmapRow(id)
     }
 
+    // Search planned topics as well as downloaded lessons. Treat punctuation literally.
+    @Query("SELECT * FROM roadmap_topics WHERE :q = '' OR instr(lower(title), lower(:q)) > 0 OR instr(lower(objective), lower(:q)) > 0 OR instr(lower(lesson), lower(:q)) > 0 ORDER BY completed_at_millis DESC, roadmap_id DESC, day_number")
+    fun libraryTopics(q: String): Flow<List<RoadmapTopicEntity>>
+
+    @Query("SELECT * FROM knowledge_chunks WHERE note_id IS NULL AND source_url LIKE 'https://%' AND (:q = '' OR instr(lower(source_title), lower(:q)) > 0 OR instr(lower(content), lower(:q)) > 0) GROUP BY source_url ORDER BY id DESC")
+    fun librarySources(q: String): Flow<List<KnowledgeChunkEntity>>
+
     // Topics
     @Query("SELECT * FROM roadmap_topics WHERE roadmap_id = :roadmapId ORDER BY day_number")
     fun observeTopics(roadmapId: Long): Flow<List<RoadmapTopicEntity>>

@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
@@ -40,7 +41,9 @@ data class DailyLifeSummaryEntity(
     @ColumnInfo(name = "junk_meals") val junkMeals: Int? = null,
     @ColumnInfo(name = "steps") val steps: Int? = null,
     /** Meals bought out, from the Vault's Food category; null while the Vault is empty. */
-    @ColumnInfo(name = "meals_bought") val mealsBought: Int? = null
+    @ColumnInfo(name = "meals_bought") val mealsBought: Int? = null,
+    /** From logged meals that have a calorie count; null when none has. */
+    @ColumnInfo(name = "calories") val calories: Int? = null
 )
 
 enum class BountySource { TOPIC, REVIEW, WATER, SLEEP, CLEAN_DAY, WORKOUT, MEAL }
@@ -54,6 +57,31 @@ data class BountyEventEntity(
     @ColumnInfo(name = "logical_date") val logicalDate: LocalDate,
     @ColumnInfo(name = "occurred_at_millis") val occurredAtMillis: Long,
     @ColumnInfo(name = "dedupe_key") val dedupeKey: String
+)
+
+/** Something you allow yourself once you have the berries for it. You name it and set its price. */
+@Entity(tableName = "treats")
+data class TreatEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "price") val price: Int,
+    @ColumnInfo(name = "created_at_millis") val createdAtMillis: Long
+)
+
+/** A treat you have taken. It keeps its own name and price, so deleting or repricing a treat never changes the past. */
+@Entity(tableName = "treats_taken")
+data class TreatTakenEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "price") val price: Int,
+    @ColumnInfo(name = "logical_date") val logicalDate: LocalDate,
+    @ColumnInfo(name = "taken_at_millis") val takenAtMillis: Long
+)
+
+/** What one kind of effort has paid on one day. */
+data class SourceBerries(
+    @ColumnInfo(name = "source") val source: BountySource,
+    @ColumnInfo(name = "berries") val berries: Int
 )
 
 /** Captain's Log: a Markdown note. */
@@ -85,12 +113,24 @@ data class NilaMessageEntity(
     @ColumnInfo(name = "text") val text: String,
     /** Which AI answered, plus its sources; blank for the user's own messages. */
     @ColumnInfo(name = "footer") val footer: String = "",
-    @ColumnInfo(name = "sent_at_millis") val sentAtMillis: Long
+    @ColumnInfo(name = "sent_at_millis") val sentAtMillis: Long,
+    /** The interactive part (chips, quiz, flashcards), as JSON; see NilaExtras. */
+    @ColumnInfo(name = "extras", defaultValue = "") val extras: String = ""
 )
 
 data class DayBerries(
     @ColumnInfo(name = "logical_date") val date: LocalDate,
     @ColumnInfo(name = "berries") val berries: Int
+)
+
+/** A chat in the list: its name, when you last wrote in it, and its latest message. */
+data class ThreadPreview(
+    @ColumnInfo(name = "id") val id: Long,
+    @ColumnInfo(name = "title") val title: String,
+    @ColumnInfo(name = "updated_at_millis") val updatedAtMillis: Long,
+    /** Null for a chat with no messages yet. */
+    @ColumnInfo(name = "last_text") val lastText: String?,
+    @ColumnInfo(name = "last_from_user") val lastFromUser: Boolean?
 )
 
 @Dao
@@ -111,8 +151,48 @@ interface NilaDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun award(event: BountyEventEntity): Long
 
-    @Query("SELECT COALESCE(SUM(berries), 0) FROM bounty_events")
+    /** Berries you can spend: all you have earned, less the treats you have taken. */
+    @Query("SELECT (SELECT COALESCE(SUM(berries), 0) FROM bounty_events) - (SELECT COALESCE(SUM(price), 0) FROM treats_taken)")
     fun observeBounty(): Flow<Int>
+
+    @Query("SELECT (SELECT COALESCE(SUM(berries), 0) FROM bounty_events) - (SELECT COALESCE(SUM(price), 0) FROM treats_taken)")
+    suspend fun bounty(): Int
+
+    @Query("SELECT COALESCE(SUM(berries), 0) FROM bounty_events")
+    fun observeEarned(): Flow<Int>
+
+    @Query("SELECT source, SUM(berries) AS berries FROM bounty_events WHERE logical_date = :date GROUP BY source")
+    fun observeSources(date: LocalDate): Flow<List<SourceBerries>>
+
+    @Query("SELECT * FROM treats ORDER BY price, id")
+    fun observeTreats(): Flow<List<TreatEntity>>
+
+    @Query("SELECT * FROM treats_taken ORDER BY id DESC LIMIT :limit")
+    fun observeTaken(limit: Int): Flow<List<TreatTakenEntity>>
+
+    @Insert
+    suspend fun addTreat(treat: TreatEntity): Long
+
+    @Query("DELETE FROM treats WHERE id = :id")
+    suspend fun deleteTreat(id: Long)
+
+    @Insert
+    suspend fun insertTaken(taken: TreatTakenEntity): Long
+
+    @Query("DELETE FROM treats_taken WHERE id = :id")
+    suspend fun returnTreat(id: Long)
+
+    @Query("SELECT MAX(taken_at_millis) FROM treats_taken")
+    suspend fun lastTaken(): Long?
+
+    /** Takes a treat if there are berries enough. Checked in one go, and a double tap takes it only once. */
+    @Transaction
+    suspend fun take(treat: TreatEntity, date: LocalDate, at: Long): Boolean {
+        if (treat.price <= 0 || bounty() < treat.price) return false
+        if (lastTaken()?.let { at - it in 0 until 2000 } == true) return false
+        insertTaken(TreatTakenEntity(name = treat.name, price = treat.price, logicalDate = date, takenAtMillis = at))
+        return true
+    }
 
     @Query("SELECT COALESCE(SUM(berries), 0) FROM bounty_events WHERE logical_date = :date")
     suspend fun berriesOn(date: LocalDate): Int
@@ -139,15 +219,25 @@ interface NilaDao {
     @Query("DELETE FROM captain_notes WHERE id = :id")
     suspend fun deleteNote(id: Long)
 
-    // Den Den Mushi
-    @Query("SELECT * FROM nila_threads ORDER BY updated_at_millis DESC")
-    fun observeThreads(): Flow<List<NilaThreadEntity>>
+    // Conversations with Nila
+    @Query(
+        """
+        SELECT t.id, t.title, t.updated_at_millis,
+            (SELECT m.text FROM nila_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_text,
+            (SELECT m.from_user FROM nila_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_from_user
+        FROM nila_threads t ORDER BY t.updated_at_millis DESC
+        """
+    )
+    fun observeThreadPreviews(): Flow<List<ThreadPreview>>
 
     @Insert
     suspend fun insertThread(thread: NilaThreadEntity): Long
 
     @Query("UPDATE nila_threads SET updated_at_millis = :at WHERE id = :id")
     suspend fun touchThread(id: Long, at: Long)
+
+    @Query("UPDATE nila_threads SET title = :title WHERE id = :id")
+    suspend fun renameThread(id: Long, title: String)
 
     @Query("DELETE FROM nila_threads WHERE id = :id")
     suspend fun deleteThread(id: Long)
@@ -160,4 +250,10 @@ interface NilaDao {
 
     @Insert
     suspend fun insertMessage(message: NilaMessageEntity): Long
+
+    @Query("SELECT * FROM nila_messages WHERE id = :id")
+    suspend fun message(id: Long): NilaMessageEntity?
+
+    @Update
+    suspend fun updateMessage(message: NilaMessageEntity)
 }

@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yearzero.app.core.service.Overlays
+import com.yearzero.app.core.service.goHome
 import com.yearzero.app.core.ui.icons.PirateIcons
+import com.yearzero.app.core.ui.cabin.CabinScreen
 import com.yearzero.app.core.ui.components.HarborBanner
 import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.motion.LocalVoyageCue
@@ -32,22 +34,21 @@ import com.yearzero.app.core.ui.motion.VoyageCue
 
 /** "Log Pose Locked": shown over a blocked app (limit, open-burst cooldown or bedtime lock). */
 object ScreenShield {
-    fun show(context: Context, appLabel: String, reason: String): Boolean =
-        Overlays.show(context) { dismiss -> ShieldContent(appLabel, reason, onLeave = dismiss) }
+    suspend fun show(context: Context, appLabel: String, reason: String): Boolean =
+        Overlays.show(context) { dismiss -> ShieldContent(appLabel, reason, onLeave = { context.goHome(); dismiss() }) }
 }
 
 @Composable
 fun ShieldContent(appLabel: String, reason: String, onLeave: () -> Unit) {
     val playCue = LocalVoyageCue.current
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    CabinScreen(HarborScene.LIGHTHOUSE) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             HarborBanner("Course locked", "Stay on heading", HarborScene.LIGHTHOUSE)
-            Spacer(Modifier.height(22.dp))
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(appLabel, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.height(16.dp))
             Text(reason, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)

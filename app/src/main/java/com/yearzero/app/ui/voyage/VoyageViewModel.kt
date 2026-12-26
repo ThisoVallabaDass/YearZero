@@ -38,6 +38,8 @@ class VoyageViewModel(private val app: Application, private val c: AppContainer)
     val study = c.studySettings.config.state(StudyConfig())
 
     fun roadmap(id: Long) = learning.dao.observeRoadmap(id)
+    fun libraryTopics(q: String) = learning.dao.libraryTopics(q)
+    fun librarySources(q: String) = learning.dao.librarySources(q)
     fun topics(roadmapId: Long) = learning.dao.observeTopics(roadmapId)
     fun weak(roadmapId: Long) = learning.dao.observeWeak(roadmapId)
     fun topic(id: Long) = learning.dao.observeTopic(id)

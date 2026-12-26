@@ -1,5 +1,6 @@
 package com.yearzero.app.feature.hydration
 
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,7 +14,6 @@ import com.yearzero.app.core.notifications.Channels
 import com.yearzero.app.core.notifications.NotificationIds
 import com.yearzero.app.core.notifications.OpenTab
 import com.yearzero.app.core.notifications.safeNotify
-import com.yearzero.app.core.service.PaymentPause
 import com.yearzero.app.core.time.Alarms
 import com.yearzero.app.core.time.Times
 import kotlinx.coroutines.CoroutineScope
@@ -124,9 +124,7 @@ object HydrationReminder {
 
         val ignoredBefore = cfg.ignoredCount
         container.hydrationSettings.setIgnoredCount(ignoredBefore + 1)
-        // Never cover a payment app: a plain notification does the job until the payment is over.
-        val paying = PaymentPause.isInFront(container.screenUsage.events(now - 30 * Times.MINUTE, now))
-        if (cfg.takeoverEnabled && !paying && HydrationPacer.shouldTakeover(status.behindMl, ignoredBefore)) {
+        if (cfg.takeoverEnabled && HydrationPacer.shouldTakeover(status.behindMl, ignoredBefore)) {
             HydrationNotifier.takeover(context, status)
         } else {
             HydrationNotifier.remind(context, status)
@@ -145,11 +143,16 @@ object HydrationNotifier {
     }
 
     /** Tier 2: take over the screen until water is logged or postponed. */
-    fun takeover(context: Context, status: HydrationStatus) {
-        val screenOn = context.getSystemService(PowerManager::class.java).isInteractive
+    suspend fun takeover(context: Context, status: HydrationStatus) {
+        val inUse = context.getSystemService(PowerManager::class.java).isInteractive &&
+            !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
         // While the phone is in use, draw over the current app (activity starts from an alarm are
-        // blocked on Android 15+). When it's off or locked, the full-screen notification wakes it.
-        if (screenOn && WaterTakeover.show(context)) return
+        // blocked on Android 15+). Over a payment app, or without the permission, only a
+        // notification appears. When the phone is off or locked, the full-screen notification wakes it.
+        if (inUse) {
+            if (!WaterTakeover.show(context)) remind(context, status)
+            return
+        }
         val fullScreen = PendingIntent.getActivity(
             context, 3001, HydrationTakeoverActivity.intent(context),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

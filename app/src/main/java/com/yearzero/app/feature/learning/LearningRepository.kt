@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
+/** Study material made on the spot for a chat; nothing is stored. */
+data class ChatPractice(val cards: List<DraftCard>, val questions: List<DraftQuestion>, val madeBy: String)
+
 data class QuizResult(val correct: Int, val total: Int, val passed: Boolean, val firstCompletion: Boolean)
 
 /** Asks for background work; implemented with WorkManager, faked in tests. */
@@ -189,8 +192,8 @@ class LearningRepository(
             "Objective: ${topic.objective}\n\n" + passages.take(3).mapIndexed { i, p -> "${SourceText.readable(p.content)} [${i + 1}]" }.joinToString("\n\n")
         }
 
-    private fun offlinePractice(text: String): Pair<List<DraftCard>, List<DraftQuestion>> {
-        val questions = ClozeQuiz.build(text)
+    private fun offlinePractice(text: String, about: String = ""): Pair<List<DraftCard>, List<DraftQuestion>> {
+        val questions = ClozeQuiz.build(text, about = about)
         return questions.map { DraftCard(it.question, it.options[it.correctIndex]) } to questions
     }
 
@@ -261,6 +264,39 @@ class LearningRepository(
     suspend fun search(query: String, limit: Int = 5): List<KnowledgeChunkEntity> {
         val match = LexicalSearch.matchExpression(query) ?: return emptyList()
         return LexicalSearch.rank(query, dao.matchChunks(match, 80), limit) { it.sourceTitle + " " + it.content }
+    }
+
+    /** Fresh Wikipedia passages on [subject], the introduction first. Falls back to what is already saved. */
+    suspend fun research(subject: String, limit: Int = 4): List<KnowledgeChunkEntity> {
+        val pages = try {
+            wikipedia.find(subject, 2)
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: IllegalArgumentException) {
+            emptyList()
+        }
+        val chunks = pages.flatMap { page -> TextChunker.chunk(page.body).map { KnowledgeChunkEntity(sourceTitle = page.title, sourceUrl = page.url, content = it) } }
+        // Notes are private and may be sent on to an AI, so only research pages are used here.
+        if (chunks.isEmpty()) return search(subject, 12).filter { it.noteId == null }.take(limit)
+        return (listOf(chunks.first()) + LexicalSearch.rank(subject, chunks, limit) { it.sourceTitle + " " + it.content }).distinct().take(limit)
+    }
+
+    /** Flashcards and questions on any subject. Null when there is no AI and nothing to build from. */
+    suspend fun practice(subject: String): ChatPractice? {
+        val passages = research(subject, 6)
+        if (llm.isConfigured()) {
+            try {
+                val (cards, questions) = llm.generateObject(
+                    RoadmapPlanner.PRACTICE_SYSTEM + " When the sources are off-topic or missing, use well-established facts.",
+                    "Lesson: $subject\n\nSources:\n${numbered(passages.take(4))}", RoadmapPlanner.PRACTICE_SHAPE, 3_000, 2, RoadmapPlanner::parsePractice
+                )
+                return ChatPractice(cards, questions, "Made by AI" + (passages.firstOrNull()?.let { " with Wikipedia: ${it.sourceTitle}" } ?: ""))
+            } catch (_: LlmException) {
+                // Build it from the text below instead.
+            }
+        }
+        val (cards, questions) = offlinePractice(passages.joinToString("\n\n") { it.content }, about = subject)
+        return if (questions.isEmpty()) null else ChatPractice(cards, questions, "From Wikipedia: ${passages.first().sourceTitle}")
     }
 
     companion object {

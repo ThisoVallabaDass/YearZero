@@ -1,5 +1,5 @@
 <resources>
-    <!-- Window theme shown before Compose draws; Compose applies the full One Piece theme. -->
+    <!-- Window theme shown before Compose draws; Compose applies the full theme. -->
     <style name="Theme.YearZero" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/parchment</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

@@ -11,13 +11,15 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.permissions.ShipPermission
 import com.yearzero.app.core.permissions.ShipPermissions
 import com.yearzero.app.core.time.Times
+import com.yearzero.app.feature.browse.BrowseApps
+import com.yearzero.app.feature.browse.BrowseConfig
+import com.yearzero.app.feature.browse.BrowseShieldService
 import com.yearzero.app.feature.daycycle.Routine
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.hydration.HydrationConfig
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
-import com.yearzero.app.feature.impulse.ImpulseConfig
-import com.yearzero.app.feature.impulse.data.TriggerKeywordEntity
+import com.yearzero.app.feature.impulse.ImpulseSettings
 import com.yearzero.app.feature.screenguard.InstalledApp
 import com.yearzero.app.feature.screenguard.ScreenSummary
 import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
@@ -43,6 +45,7 @@ class DisciplineViewModel(private val app: Application, private val c: AppContai
     private fun <T> Flow<T>.state(initial: T): StateFlow<T> =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
+    val night = c.sleepTracker.night
     val recentCycles = c.dayCycleRepository.observeRecent(7).state(emptyList<DayCycleEntity>())
     val routine = c.routine.routine.state(Routine())
     val water = c.hydration.observeStatus().state(HydrationStatus(null, 0, 2000, 0))
@@ -50,10 +53,17 @@ class DisciplineViewModel(private val app: Application, private val c: AppContai
     val waterConfig = c.hydrationSettings.config.state(HydrationConfig())
     val rules = c.screenGuard.observeRules().state(emptyList<AppRestrictionRuleEntity>())
     val shieldHitsToday = c.screenGuard.observeShieldHitsToday().state(0)
-    val impulseConfig = c.impulseSettings.config.state(ImpulseConfig())
-    val keywords = c.impulse.observeKeywords().state(emptyList<TriggerKeywordEntity>())
+    val youtubeTarget = c.impulseSettings.youtubeTarget.state(ImpulseSettings.DEFAULT_TARGET)
     val cleanStreak = c.impulse.observeCleanStreakDays().state(0)
     val impulseToday = c.impulse.observeTodayCount().state(0)
+
+    val browse = c.browseSettings.config.state(BrowseConfig())
+    val shieldRunning = BrowseShieldService.running
+    val blockedThisWeek = c.impulse.observeBlockedThisWeek().state(0)
+
+    /** The fixed Private DNS that would bypass the shield, or null. */
+    private val _privateDns = MutableStateFlow<String?>(null)
+    val privateDns: StateFlow<String?> = _privateDns.asStateFlow()
 
     private val _screen = MutableStateFlow(ScreenSnapshot())
     val screen: StateFlow<ScreenSnapshot> = _screen.asStateFlow()
@@ -68,6 +78,10 @@ class DisciplineViewModel(private val app: Application, private val c: AppContai
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
             _readiness.value = ShipPermission.entries.associateWith { ShipPermissions.isGranted(app, it) }
+            val dns = BrowseApps.fixedPrivateDns(app)
+            _privateDns.value = dns
+            // Remembered so the shield can keep using it (an ad blocker, say) once it is switched off.
+            if (dns != null && c.browseSettings.current().upstreamHost != dns) c.browseSettings.setUpstream(dns)
             val usage = c.screenUsage
             if (!usage.hasAccess()) {
                 _screen.value = ScreenSnapshot(hasAccess = false)
@@ -104,11 +118,14 @@ class DisciplineViewModel(private val app: Application, private val c: AppContai
     fun saveRule(rule: AppRestrictionRuleEntity) = launch { c.screenGuard.saveRule(rule) }
     fun deleteRule(pkg: String) = launch { c.screenGuard.deleteRule(pkg) }
 
-    // Impulse guardian
-    fun setImpulseEnabled(enabled: Boolean) = launch { c.impulseSettings.setEnabled(enabled) }
+    // Urge reset
     fun setYoutubeTarget(target: String) = launch { c.impulseSettings.setYoutubeTarget(target) }
-    fun addKeyword(phrase: String) = launch { c.impulse.addKeyword(phrase) }
-    fun removeKeyword(id: Long) = launch { c.impulse.removeKeyword(id) }
+
+    // Browsing shield
+    fun setShield(on: Boolean) = launch { c.browseSettings.setShield(on) }
+    fun setCheckIn(minutes: Int) = launch { c.browseSettings.setCheckIn(minutes) }
+    fun addSite(site: String) = launch { c.browseSettings.addSite(site) }
+    fun removeSite(site: String) = launch { c.browseSettings.removeSite(site) }
 
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) { block() }

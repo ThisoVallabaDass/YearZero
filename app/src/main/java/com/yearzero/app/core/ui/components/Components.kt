@@ -1,8 +1,25 @@
 package com.yearzero.app.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import com.yearzero.app.core.ui.motion.squish
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import com.yearzero.app.core.ui.cabin.cabinDepth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,8 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +45,52 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/** The standard parchment card used across tabs. */
+/**
+ * The board every panel is made of: brass-trimmed, lit from above, floating in the cabin, and
+ * tipping back into the room as it scrolls away (see cabinDepth). With [onClick] the whole board is
+ * one button that sinks a little when pressed.
+ */
+@Composable
+fun ShipPanel(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+    val trim = if (dark) listOf(Color(0xFFE3BE74), Color(0xFF8A6530), Color(0xFF4E3718))
+    else listOf(Color(0xFFD9B46A), Color(0xFFAD8445), Color(0xFF7A5A2C))
+    val source = remember { MutableInteractionSource() }
+    CompositionLocalProvider(LocalContentColor provides contentColorFor(containerColor)) {
+        Column(
+            Modifier.cabinDepth()
+                .then(if (onClick != null) Modifier.squish(source, .97f) else Modifier)
+                .then(modifier).fillMaxWidth()
+                .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(lerp(containerColor, Color.White, if (dark) .05f else .35f), containerColor, lerp(containerColor, Color.Black, .10f))))
+                .border(1.5.dp, Brush.verticalGradient(trim), shape)
+                .drawWithContent {
+                    drawContent()
+                    val r = 2.dp.toPx()
+                    val inset = 7.dp.toPx()
+                    listOf(Offset(inset, inset), Offset(size.width - inset, inset), Offset(inset, size.height - inset), Offset(size.width - inset, size.height - inset))
+                        .forEach { c -> drawCircle(Brush.radialGradient(listOf(trim[0], trim[2]), c - Offset(r / 2f, r / 2f), r * 1.7f), r, c) }
+                }
+                .then(
+                    if (onClick != null) Modifier.clickable(source, ripple(), onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+                    else Modifier
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+            content = content
+        )
+    }
+}
+
+/** The standard titled panel used across tabs. */
 @Composable
 fun SectionCard(
     title: String,
@@ -38,27 +98,22 @@ fun SectionCard(
     subtitle: String? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     action: (@Composable RowScope.() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(15.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Box(Modifier.width(3.dp).height(23.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(2.dp)))
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
-                    if (subtitle != null) {
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+    ShipPanel(modifier, containerColor, onClick, onClickLabel) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.width(3.dp).height(23.dp).background(MaterialTheme.colorScheme.secondary, RoundedCornerShape(2.dp)))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                action?.invoke(this)
             }
-            content()
+            action?.invoke(this)
         }
+        content()
     }
 }
 

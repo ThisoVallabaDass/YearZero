@@ -11,6 +11,20 @@ import org.junit.Test
 
 class LlmTest {
     @Test
+    fun aBusyModelHandsOverToTheBackupButABadKeyDoesNot() = kotlinx.coroutines.runBlocking {
+        val models = AiConfig().modelsFor(AiProvider.GEMINI)
+        assertEquals(2, models.size)
+        for (code in listOf(404, 429, 503)) {
+            val used = LlmRouter.firstWorking(models) { m, _ -> if (m == models[0]) throw HttpStatusException(code, "x") else "hi" }
+            assertEquals(models[1] to "hi", used)
+        }
+        val asked = ArrayList<String>()
+        val failure = runCatching { LlmRouter.firstWorking(models) { m, _ -> asked += m; throw HttpStatusException(403, "x") } }
+        assertTrue(failure.exceptionOrNull() is HttpStatusException)
+        assertEquals(listOf(models[0]), asked)
+    }
+
+    @Test
     fun jsonIsRecoveredFromFencesChatterAndRawNewlines() {
         assertEquals("x", LlmJson.extractObject("```json\n{\"a\":\"x\"}\n```").text("a"))
         assertEquals("x", LlmJson.extractObject("Sure! Here it is: {\"a\":\"x\"} Enjoy.").text("a"))

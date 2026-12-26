@@ -29,7 +29,13 @@ data class DayCycleEntity(
     @ColumnInfo(name = "next_wake_at_millis") val nextWakeAtMillis: Long? = null,
     /** When the user fell asleep before this cycle's wake-up, if known. */
     @ColumnInfo(name = "sleep_start_millis") val sleepStartMillis: Long? = null,
-    @ColumnInfo(name = "sleep_source") val sleepSource: SleepSource = SleepSource.MANUAL
+    @ColumnInfo(name = "sleep_source") val sleepSource: SleepSource = SleepSource.MANUAL,
+    // Nullable distinguishes unobserved nights (including older records) from uninterrupted nights.
+    @ColumnInfo(name = "night_checks") val nightChecks: Int? = null,
+    @ColumnInfo(name = "night_resets") val nightResets: Int? = null,
+    @ColumnInfo(name = "night_calls") val nightCalls: Int? = null,
+    @ColumnInfo(name = "longest_quiet") val longestQuiet: Long? = null,
+    @ColumnInfo(name = "quiet_total") val quietTotal: Long? = null
 )
 
 /** Milliseconds slept before this cycle's wake-up, if the sleep start is known. */

@@ -86,6 +86,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -188,6 +189,7 @@ fun HoldToConfirmButton(
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val animate = LocalVoyageEffects.current.motion
     val haptic = LocalHapticFeedback.current
     var done by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(24.dp)
@@ -206,20 +208,25 @@ fun HoldToConfirmButton(
                 // Accessibility services and tests can confirm with a plain click.
                 onClick(label = "Confirm") { if (enabled && !done) { done = true; onConfirm(); true } else false }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, holdMillis, animate) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(onPress = {
                     if (done) return@detectTapGestures
                     val fill = scope.launch {
-                        progress.animateTo(1f, tween(holdMillis, easing = LinearEasing))
+                        // Android can shorten or disable animations. The confirmation still needs a real hold.
+                        val paint = if (animate) launch { progress.animateTo(1f, tween(holdMillis, easing = LinearEasing)) } else null
+                        delay(holdMillis.toLong())
+                        paint?.cancel()
+                        progress.snapTo(1f)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         done = true
                         onConfirm()
                     }
-                    tryAwaitRelease()
-                    if (!done) {
+                    try {
+                        tryAwaitRelease()
+                    } finally {
                         fill.cancel()
-                        scope.launch { progress.animateTo(0f, tween(220)) }
+                        if (!done) scope.launch { progress.snapTo(0f) }
                     }
                 })
             },
@@ -279,53 +286,93 @@ fun GlideNavBar(tabs: List<GlideTab>, selectedIndex: Int, onSelect: (Int) -> Uni
     val movingRight = selectedIndex >= previous
     SideEffect { previous = selectedIndex }
     val motion = LocalVoyageEffects.current.motion
-    val rail = MaterialTheme.colorScheme.outlineVariant
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
-        BoxWithConstraints(Modifier.fillMaxWidth().drawBehind {
-            drawLine(rail, Offset.Zero, Offset(size.width, 0f), 1f)
-        }.windowInsetsPadding(WindowInsets.navigationBars).height(66.dp)) {
+    // The helm console: the front edge of a wooden desk, seen from slightly above, with a brass
+    // rail. The selected station gets a lit brass plate. Same colours in both themes.
+    val deskTop = 9.dp
+    Box(modifier.fillMaxWidth().drawBehind { drawHelmConsole(deskTop.toPx()) }
+        .windowInsetsPadding(WindowInsets.navigationBars).height(deskTop + 64.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(top = deskTop)) {
             val tabW = maxWidth / tabs.size
-            val pillW = 64.dp
+            val pillW = 58.dp
             val inset = (tabW - pillW) / 2
             val lead = spring<Dp>(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)
             val trail = spring<Dp>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
             val left by animateDpAsState(tabW * selectedIndex + inset, if (!motion) tween(0) else if (movingRight) trail else lead, label = "pillLeft")
             val right by animateDpAsState(tabW * selectedIndex + inset + pillW, if (!motion) tween(0) else if (movingRight) lead else trail, label = "pillRight")
+            val plate = RoundedCornerShape(10.dp)
             Box(
-                Modifier.offset(x = left, y = 6.dp).width((right - left).coerceAtLeast(pillW)).height(33.dp)
-                    .clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .55f), RoundedCornerShape(10.dp))
+                Modifier.offset(x = left, y = 6.dp).width((right - left).coerceAtLeast(pillW)).height(34.dp)
+                    .drawBehind {
+                        drawCircle(Brush.radialGradient(listOf(HelmGlow.copy(alpha = .5f), HelmGlow.copy(alpha = 0f)), center, size.width),
+                            size.width, center)
+                    }
+                    .shadow(6.dp, plate, ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(plate)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFBE3A8), Color(0xFFD9A94F), Color(0xFF9A6B26))))
+                    .border(1.dp, Color(0xFFFFF4D2).copy(alpha = .7f), plate)
             )
             Row(Modifier.fillMaxSize()) {
                 tabs.forEachIndexed { index, tab ->
                     val selected = index == selectedIndex
-                    val tint by animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        label = "tabTint")
+                    val iconTint by animateColorAsState(if (selected) Color(0xFF2E1A0B) else HelmInk, label = "tabTint")
+                    val labelTint by animateColorAsState(if (selected) Color(0xFFF7D58C) else HelmInk, label = "tabLabel")
+                    val lift by animateDpAsState(if (selected && motion) (-1).dp else 0.dp, label = "tabLift")
                     Column(
                         Modifier.weight(1f).fillMaxHeight()
                             .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) }),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Spacer(Modifier.height(6.dp))
-                        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                        Spacer(Modifier.height(7.dp))
+                        Box(Modifier.height(32.dp).offset(y = lift), contentAlignment = Alignment.Center) {
                             BadgedBox(badge = {
                                 if (tab.badgeCount > 0) {
-                                    Badge(containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    Badge(containerColor = Color(0xFFC9553F), contentColor = Color.White,
                                         modifier = Modifier.semantics { contentDescription = tab.badgeDescription }) {
                                         Text(if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString())
                                     }
                                 }
-                            }) { Icon(tab.icon, contentDescription = null, tint = tint) }
+                            }) { Icon(tab.icon, contentDescription = null, tint = iconTint) }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = tint)
+                        Spacer(Modifier.height(5.dp))
+                        Text(tab.label, style = MaterialTheme.typography.labelMedium, color = labelTint,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
         }
     }
+}
+
+private val HelmInk = Color(0xFFE9D8B4).copy(alpha = .8f)
+private val HelmGlow = Color(0xFFFFB55C)
+
+/** Desk top (a strip narrowing away from us), front face with grain, and the brass rail. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHelmConsole(deskTop: Float) {
+    val w = size.width
+    val u = density
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF5A2F1B), Color(0xFF2A140A)), deskTop, size.height),
+        Offset(0f, deskTop), androidx.compose.ui.geometry.Size(w, size.height - deskTop))
+    for (i in 0..6) {
+        val y = deskTop + 7f * u + i * 10f * u
+        val grain = Path().apply {
+            moveTo(0f, y)
+            var x = 0f
+            while (x < w) {
+                x += 24f * u
+                lineTo(x, y + 1.4f * u * sin(x / (37f * u) + i * 1.9f))
+            }
+        }
+        drawPath(grain, Color(0xFF7A4528).copy(alpha = .28f), style = Stroke(.9f * u))
+    }
+    val inset = 12f * u
+    val top = Path().apply {
+        moveTo(inset, 0f); lineTo(w - inset, 0f); lineTo(w, deskTop); lineTo(0f, deskTop); close()
+    }
+    drawPath(top, Brush.verticalGradient(listOf(Color(0xFF8A5434), Color(0xFF6A3B22)), 0f, deskTop))
+    drawLine(Color(0xFF2A140A), Offset(inset, 0f), Offset(w - inset, 0f), 1.2f * u)
+    drawLine(Brush.horizontalGradient(listOf(Color(0xFF7A5420), Color(0xFFF6D58E), Color(0xFFC9973F), Color(0xFFF6D58E), Color(0xFF7A5420))),
+        Offset(0f, deskTop), Offset(w, deskTop), 2.4f * u)
+    drawLine(Color.Black.copy(alpha = .35f), Offset(0f, deskTop + 2.4f * u), Offset(w, deskTop + 2.4f * u), 1.5f * u)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -544,13 +591,15 @@ fun LiquidHeart(
     size: Dp = 64.dp,
     color: Color = MaterialTheme.colorScheme.tertiary
 ) {
+    val motion = LocalVoyageEffects.current.motion
     val level by animateFloatAsState(progress.coerceIn(0f, 1f),
-        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessVeryLow), label = "heartLevel")
-    val wave = rememberInfiniteTransition(label = "heartWave")
-    val phase by wave.animateFloat(0f, (2 * PI).toFloat(),
-        infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "heartPhase")
+        if (motion) spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessVeryLow) else tween(0), label = "heartLevel")
+    val phase = if (motion) {
+        rememberInfiniteTransition(label = "heartWave").animateFloat(0f, (2 * PI).toFloat(),
+            infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "heartPhase")
+    } else null
     var pulse by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pulse) 1.12f else 1f,
+    val scale by animateFloatAsState(if (pulse && motion) 1.12f else 1f,
         spring(dampingRatio = 0.3f, stiffness = Spring.StiffnessMedium), label = "heartScale")
     LaunchedEffect(pulse) { if (pulse) { delay(120); pulse = false } }
     LaunchedEffect(progress >= 1f) { if (progress >= 1f) pulse = true }
@@ -575,7 +624,7 @@ fun LiquidHeart(
                 moveTo(0f, h)
                 var x = 0f
                 while (x <= w) {
-                    lineTo(x, surface + sin(x / w * 2f * PI.toFloat() * 1.3f + phase) * amp)
+                    lineTo(x, surface + sin(x / w * 2f * PI.toFloat() * 1.3f + (phase?.value ?: 0f)) * amp)
                     x += 3f
                 }
                 lineTo(w, h)

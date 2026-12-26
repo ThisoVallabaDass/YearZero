@@ -4,8 +4,6 @@ import com.yearzero.app.feature.daycycle.BedtimeWindow
 import com.yearzero.app.feature.daycycle.ScreenStateEvent
 import com.yearzero.app.feature.daycycle.SleepInference
 import com.yearzero.app.feature.hydration.HydrationPacer
-import com.yearzero.app.feature.impulse.BuiltInTriggers
-import com.yearzero.app.feature.impulse.TriggerMatcher
 import com.yearzero.app.feature.screenguard.AppRules
 import com.yearzero.app.feature.screenguard.RuleDecision
 import com.yearzero.app.feature.screenguard.UsageEventLite
@@ -68,6 +66,21 @@ class EngineLogicTest {
     }
 
     @Test
+    fun movingBetweenScreensOfOneAppKeepsCounting() {
+        val stopped = 23   // UsageEvents.Event.ACTIVITY_STOPPED
+        val events = listOf(
+            UsageEventLite(at(2, 10, 0), UsageMath.ACTIVITY_RESUMED, "insta"),
+            UsageEventLite(at(2, 10, 1), UsageMath.ACTIVITY_PAUSED, "insta"),
+            UsageEventLite(at(2, 10, 1), UsageMath.ACTIVITY_RESUMED, "insta"),   // its next screen
+            UsageEventLite(at(2, 10, 1) + 500, stopped, "insta"),                // the first screen, late
+            UsageEventLite(at(2, 10, 20), UsageMath.ACTIVITY_PAUSED, "insta"),
+            UsageEventLite(at(2, 10, 20), UsageMath.ACTIVITY_RESUMED, "home"),
+            UsageEventLite(at(2, 10, 20) + 500, stopped, "insta")
+        )
+        assertEquals(20 * min, UsageMath.foregroundByPackage(events, at(2, 10), at(2, 11))["insta"])
+    }
+
+    @Test
     fun launchesCountReturnsAfterOtherAppsOrScreenOff() {
         val events = listOf(
             UsageEventLite(at(2, 10, 0), UsageMath.ACTIVITY_RESUMED, "insta"),
@@ -121,6 +134,21 @@ class EngineLogicTest {
         assertTrue(AppRules.decide(insta, 0, 5, 12 * 60, bedtime) is RuleDecision.Allow)
     }
 
+    @Test
+    fun theFourthOpenIsBlockedAsSoonAsItIsInTheLog() {
+        val rule = insta.copy(maxOpensPerHour = 3)
+        val log = listOf(0, 10, 20, 30).flatMap { minute ->
+            listOf(
+                UsageEventLite(at(2, 10, minute), UsageMath.ACTIVITY_RESUMED, "insta"),
+                UsageEventLite(at(2, 10, minute + 5), UsageMath.ACTIVITY_RESUMED, "home")
+            )
+        }
+        fun decideAt(now: Long) =
+            AppRules.decide(rule, 0, UsageMath.launches(log, "insta", now - 60 * min, now), 10 * 60, bedtime)
+        assertTrue(decideAt(at(2, 10, 20)) is RuleDecision.Allow)
+        assertEquals(RuleDecision.Block(BlockReason.OPEN_BURST), decideAt(at(2, 10, 30)))
+    }
+
     // --- Hydration pacing ---
 
     @Test
@@ -144,27 +172,5 @@ class EngineLogicTest {
         assertFalse(HydrationPacer.shouldTakeover(300, 1))
         assertTrue(HydrationPacer.shouldTakeover(450, 0))
         assertTrue(HydrationPacer.shouldTakeover(150, 2))
-    }
-
-    // --- Trigger matching ---
-
-    private val matcher = TriggerMatcher(BuiltInTriggers.PHRASES + listOf("insta reels"))
-
-    @Test
-    fun triggersMatchWholeWordsAndCommonDisguises() {
-        assertTrue(matcher.matches("https://www.pornhub.com/view"))
-        assertTrue(matcher.matches("best SEX VIDEO"))
-        assertTrue(matcher.matches("sex-video"))
-        assertTrue(matcher.matches("p0rn"))
-        assertTrue(matcher.matches("Insta   Reels"))
-    }
-
-    @Test
-    fun triggersIgnoreInnocentText() {
-        assertFalse(matcher.matches("Essex university admission"))
-        assertFalse(matcher.matches("sextant navigation"))
-        assertFalse(matcher.matches("machine learning roadmap"))
-        assertFalse(matcher.matches(""))
-        assertFalse(TriggerMatcher(emptyList()).matches("anything"))
     }
 }

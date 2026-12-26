@@ -42,10 +42,16 @@ class HydrationRepository(
     }
 
     suspend fun log(amountMl: Int, now: Long = System.currentTimeMillis()): HydrationStatus {
-        val cycle = dayCycles.ensureActive(now)
-        dao.insert(WaterIntakeEntity(dayCycleId = cycle.id, loggedAtMillis = now, amountMl = amountMl))
-        settings.onLogged()
+        logEntry(amountMl, now)
         return status(now)
+    }
+
+    /** Logs a drink and returns its id, so it can be taken back. */
+    suspend fun logEntry(amountMl: Int, now: Long = System.currentTimeMillis()): Long {
+        val cycle = dayCycles.ensureActive(now)
+        val id = dao.insert(WaterIntakeEntity(dayCycleId = cycle.id, loggedAtMillis = now, amountMl = amountMl))
+        settings.onLogged()
+        return id
     }
 
     suspend fun delete(entryId: Long) = dao.delete(entryId)

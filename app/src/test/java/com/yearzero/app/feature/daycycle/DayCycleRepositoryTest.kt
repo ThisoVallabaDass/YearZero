@@ -47,6 +47,24 @@ class DayCycleRepositoryTest {
     }
 
     @Test
+    fun nightlySummaryUpgradesImplicitDayAndRespectsManualChanges() = runBlocking {
+        val dao = FakeDayCycleDao()
+        val repo = DayCycleRepository(dao) { zone }
+        val wake = at(2027, 1, 2, 8)
+        val start = at(2027, 1, 1, 23)
+        val report = NightReport(start, wake, 2, 1, 0, 7800000, 31000000)
+        repo.wakeUp(at(2027,1,1,7))
+        val implicit = repo.ensureActive(wake + 60_000)
+        val result = requireNotNull(repo.recordNight(wake,start,report))
+        assertEquals(implicit.id,result.id)
+        assertEquals(2, result.nightChecks)
+        assertEquals(wake, dao.rows.value.first().nextWakeAtMillis)
+        repo.adjustSleep(result.id, start, wake + 120_000)
+        assertNull(repo.recordNight(wake,start,report))
+        assertEquals(wake + 120_000, repo.active()?.wakeAtMillis)
+    }
+
+    @Test
     fun secondWakeUpOnSameDateIsIgnored() = runBlocking {
         val dao = FakeDayCycleDao()
         val repo = DayCycleRepository(dao) { zone }

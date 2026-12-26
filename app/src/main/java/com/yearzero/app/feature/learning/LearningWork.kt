@@ -153,7 +153,7 @@ object StudyReminder {
         }
         container.learning.prepareNextLesson()
 
-        val title = due.firstOrNull()?.let { "Day ${it.dayNumber}: ${it.title}" } ?: "Vivre Cards are due"
+        val title = due.firstOrNull()?.let { "Day ${it.dayNumber}: ${it.title}" } ?: "Study cards are due"
         val text = listOfNotNull(
             due.firstOrNull()?.objective,
             (due.size - 1).takeIf { it > 0 }?.let { "$it more waiting." },

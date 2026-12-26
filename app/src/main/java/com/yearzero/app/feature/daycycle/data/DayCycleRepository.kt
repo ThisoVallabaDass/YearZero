@@ -74,25 +74,22 @@ class DayCycleRepository(
         return wakeUp(now, sleepStartMillis, SleepSource.MANUAL)
     }
 
-    /** Creates today's cycle at [wakeAtMillis] or moves an existing one there. */
-    suspend fun recordWake(wakeAtMillis: Long, sleepStartMillis: Long?, source: SleepSource): DayCycleEntity =
+    /** A delayed background check must never move a manual or confirmed wake. */
+    suspend fun recordNight(wake: Long, start: Long, report: com.yearzero.app.feature.daycycle.NightReport): DayCycleEntity? =
         lock.withLock {
-            val date = logicalDateFor(wakeAtMillis)
+            val date = logicalDateFor(wake)
             val existing = dao.byLogicalDate(date.toString())
+            if (existing != null && existing.sleepSource != SleepSource.AUTO) return@withLock null
+            if ((dao.active()?.logicalDate ?: date) > date) return@withLock null
+            val cycle = (existing ?: DayCycleEntity(logicalDate = date, wakeAtMillis = wake)).copy(
+                nightChecks = report.checks, nightResets = report.resets, nightCalls = report.calls,
+                longestQuiet = report.longestQuiet, quietTotal = report.quietTotal
+            )
             val id = if (existing != null) {
-                dao.moveWake(existing, wakeAtMillis, sleepStartMillis, source)
+                dao.moveWake(cycle, wake, start, SleepSource.INFERRED)
                 existing.id
-            } else {
-                dao.startNewCycle(
-                    DayCycleEntity(
-                        logicalDate = date,
-                        wakeAtMillis = wakeAtMillis,
-                        sleepStartMillis = sleepStartMillis,
-                        sleepSource = source
-                    )
-                )
-            }
-            dao.byId(id)!!
+            } else dao.startNewCycle(cycle.copy(sleepStartMillis = start, sleepSource = SleepSource.INFERRED))
+            dao.byId(id)
         }
 
     /** Edits a cycle's sleep window (from the Adjust dialog). */

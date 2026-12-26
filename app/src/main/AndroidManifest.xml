@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Notifications, reminders and the always-on guardian -->
+    <!-- Notifications, reminders and the always-on service -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -11,18 +11,20 @@
     <!-- Exact hydration alarms: auto-granted on Android 13+, user-granted on 12 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <!-- Popups: water takeover, impulse popup, app shield -->
+    <!-- Water takeover and the app-limit screen; PaymentGuard keeps both off payment apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <!-- Screen time, unlocks and sleep inference -->
+    <!-- Screen time, unlocks, app limits and sleep inference -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Personal sideloaded app: needed to list apps for limits and recognise foreground activities -->
+    <!-- Personal sideloaded app: needed to list apps for limits and recognise payment apps -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
     <!-- Learning research and the optional AI providers. feature/finance may not use it (enforced by a test). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The browsing shield asks the network which DNS to use -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional step counting with the phone's own sensor -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Vault: optional bank SMS detection (off until enabled in capture settings) and fingerprint unlock -->
@@ -59,9 +61,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:showWhenLocked="true"
-            android:turnScreenOn="true" />
+            android:taskAffinity="" />
         <activity
             android:name=".feature.impulse.ImpulsePopupActivity"
             android:exported="false"
@@ -78,18 +78,19 @@
                 android:value="Personal wellbeing monitor: counts screen unlocks and keeps hydration reminders alive" />
         </service>
 
+        <!-- Local filter for adult sites, for browsing apps only. Payment apps are never in it (GooglePaySafetyTest). -->
         <service
-            android:name=".core.service.YearZeroGuardianService"
+            android:name=".feature.browse.BrowseShieldService"
             android:exported="false"
-            android:label="@string/guardian_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:label="@string/browse_shield_label"
+            android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.net.VpnService" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/guardian_accessibility" />
         </service>
+
+        <!-- Never add an accessibility service here: Google Pay blocks payments on phones where a
+             sideloaded app has one switched on. GooglePaySafetyTest fails the build if one returns. -->
 
         <receiver
             android:name=".core.service.BootReceiver"

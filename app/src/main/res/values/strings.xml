@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">YearZero</string>
     <string name="payment_listener_label">YearZero payment detection</string>
-    <string name="guardian_service_label">YearZero Guardian</string>
-    <string name="guardian_service_description">Blocks apps when your limits or bedtime lock are reached, and interrupts trigger words with a healthy alternative. Typed text and web addresses are checked in memory only and are never saved. Password fields and banking apps are skipped.</string>
+    <string name="browse_shield_label">YearZero browsing shield</string>
 </resources>

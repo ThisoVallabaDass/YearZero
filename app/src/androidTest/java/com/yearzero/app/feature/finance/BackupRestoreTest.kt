@@ -156,6 +156,16 @@ class BackupRestoreTest {
         }
     }
 
+    @Test fun droppingTriggerWordsKeepsTheStreakHistory() {
+        migrations.createDatabase(NAME, 6).use { old ->
+            old.execSQL("INSERT INTO trigger_keywords (phrase) VALUES ('reels')")
+            old.execSQL("INSERT INTO impulse_events (day_cycle_id, occurred_at_millis, outcome) VALUES (NULL, 5, 'REDIRECTED')")
+        }
+        migrations.runMigrationsAndValidate(NAME, 7, true).use { migrated ->
+            migrated.query("SELECT outcome FROM impulse_events").use { it.moveToFirst(); assertEquals("REDIRECTED", it.getString(0)) }
+        }
+    }
+
     private companion object {
         const val PASS = "money os passphrase"
         const val NAME = "migration-test"

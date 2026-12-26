@@ -148,16 +148,18 @@ class HealthRepository(
 
     // --- Food ---
 
-    suspend fun logMeal(slot: MealSlot, quality: MealQuality, description: String, proteinG: Int?, calories: Int?) {
+    /** Returns the meal's id. */
+    suspend fun logMeal(slot: MealSlot, quality: MealQuality, description: String, proteinG: Int?, calories: Int?): Long {
         val now = System.currentTimeMillis()
         val today = dayCycles.today(now)
-        dao.insertMeal(
+        val id = dao.insertMeal(
             MealLogEntity(
                 logicalDate = today, eatenAtMillis = now, slot = slot, quality = quality, description = description.trim(),
                 proteinG = proteinG?.coerceIn(0, 500), calories = calories?.coerceIn(0, 10_000)
             )
         )
         if (quality == MealQuality.CLEAN) award(BountySource.MEAL, HealthRules.BERRIES_CLEAN_MEAL, "$today-${slot.name.lowercase()}", today)
+        return id
     }
 
     /** Throws LlmException when no AI can answer. */

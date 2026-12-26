@@ -3,6 +3,7 @@ package com.yearzero.app.feature.screenguard
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import com.yearzero.app.core.service.PaymentGuard
 import com.yearzero.app.feature.daycycle.data.DayCycleRepository
 import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
 import com.yearzero.app.feature.screenguard.data.ScreenGuardDao
@@ -17,7 +18,8 @@ data class InstalledApp(val packageName: String, val label: String)
 class ScreenGuardRepository(
     private val context: Context,
     private val dao: ScreenGuardDao,
-    private val dayCycles: DayCycleRepository
+    private val dayCycles: DayCycleRepository,
+    private val paymentGuard: PaymentGuard
 ) {
     fun observeRules(): Flow<List<AppRestrictionRuleEntity>> = dao.observeRules()
 
@@ -32,12 +34,13 @@ class ScreenGuardRepository(
         if (cycle == null) flowOf(0) else dao.observeShieldCountSince(cycle.wakeAtMillis)
     }
 
-    /** Launchable apps other than YearZero, sorted by name. */
+    /** Launchable apps a limit can be set on, sorted by name. Payment apps are never covered, so they are left out. */
     fun installedApps(): List<InstalledApp> {
         val pm = context.packageManager
+        val upiApps = paymentGuard.upiApps()
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL)
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-            .filter { it.first != context.packageName }
+            .filter { it.first != context.packageName && !PaymentGuard.isPaymentApp(it.first, upiApps) }
             .distinctBy { it.first }
             .map { InstalledApp(it.first, it.second) }
             .sortedBy { it.label.lowercase() }

@@ -1,6 +1,5 @@
 package com.yearzero.app.ui.discipline
 
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
@@ -27,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -68,10 +65,8 @@ import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.hydration.HydrationTakeoverActivity
 import com.yearzero.app.feature.hydration.WaterBlue
 import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
-import com.yearzero.app.feature.impulse.ImpulseConfig
 import com.yearzero.app.feature.impulse.ImpulsePopupActivity
 import com.yearzero.app.feature.impulse.YouTubeRedirect
-import com.yearzero.app.feature.impulse.data.TriggerKeywordEntity
 import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
 
 @Composable
@@ -94,8 +89,7 @@ fun DisciplineScreen(
     val screen by viewModel.screen.collectAsStateWithLifecycle()
     val rules by viewModel.rules.collectAsStateWithLifecycle()
     val shields by viewModel.shieldHitsToday.collectAsStateWithLifecycle()
-    val impulseConfig by viewModel.impulseConfig.collectAsStateWithLifecycle()
-    val keywords by viewModel.keywords.collectAsStateWithLifecycle()
+    val youtubeTarget by viewModel.youtubeTarget.collectAsStateWithLifecycle()
     val streak by viewModel.cleanStreak.collectAsStateWithLifecycle()
     val impulseToday by viewModel.impulseToday.collectAsStateWithLifecycle()
     var editingRule by remember { mutableStateOf<AppRestrictionRuleEntity?>(null) }
@@ -117,18 +111,14 @@ fun DisciplineScreen(
         item { SleepSection(cycles, routine, viewModel) }
         item { WaterSection(water, entries, waterConfig, viewModel) }
         item { ScreenSection(screen, shields) }
-        item { AppLimitsSection(rules, onAdd = onOpenAppLimits, onEdit = { editingRule = it }, onDelete = viewModel::deleteRule) }
         item {
-            ImpulseSection(
-                config = impulseConfig,
-                guardianOn = readiness[ShipPermission.ACCESSIBILITY] == true,
-                keywords = keywords,
-                streak = streak,
-                today = impulseToday,
-                viewModel = viewModel,
-                onOpenReadiness = onOpenReadiness
+            AppLimitsSection(
+                rules, readiness, onOpenReadiness,
+                onAdd = onOpenAppLimits, onEdit = { editingRule = it }, onDelete = viewModel::deleteRule
             )
         }
+        item { BrowsingSection(viewModel, readiness, onOpenReadiness) }
+        item { UrgeSection(youtubeTarget, streak, impulseToday, onSaveTarget = viewModel::setYoutubeTarget) }
     }
 
     editingRule?.let { rule ->
@@ -169,19 +159,35 @@ private fun SleepSection(cycles: List<DayCycleEntity>, routine: Routine, viewMod
     var editWake by remember { mutableStateOf(false) }
     val today = cycles.firstOrNull()
 
-    SectionCard(title = "Sleep & wake", subtitle = "Inferred from overnight screen-off time; confirm or adjust.") {
+    val night by viewModel.night.collectAsStateWithLifecycle()
+    SectionCard(title = "Sleep & wake", subtitle = "Phone activity estimates rest. Adjust your times below.") {
+        night?.let { r ->
+            Text(r.expectedWake?.let { "Tonight · expected wake ${Times.formatTime(it)}" } ?: "Waiting for 20 quiet minutes",
+                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            Text("${r.checks} quick checks · ${r.resets} resets · ${r.calls} call breaks")
+            HorizontalDivider()
+        }
         if (today == null) {
-            Text("No day recorded yet. Hold \"I woke up\" on the Deck, or unlock your phone tomorrow morning.")
+            Text("With Usage access, your day starts automatically after sustained morning use. You can also use the Deck bell.")
         } else {
             val slept = today.sleptMillis()
             Text(
-                if (slept != null) "Slept ${Times.formatDuration(slept)}" else "Sleep not recorded",
+                if (slept != null) "Sleep window · ${Times.formatDuration(slept)}" else "Sleep not recorded",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary
             )
             val from = today.sleepStartMillis?.let { Times.formatTime(it) + " – " } ?: "Woke "
             Text("$from${Times.formatTime(today.wakeAtMillis)} · ${sourceLabel(today.sleepSource)}")
         }
+        if (today?.nightChecks != null) {
+            Text("${today.nightChecks} quick checks · ${today.nightResets} resets · ${today.nightCalls} call breaks")
+            Text("Quiet time across the night · ${Times.formatDuration(today.quietTotal ?: 0)}\nLongest stretch · ${Times.formatDuration(today.longestQuiet ?: 0)}",
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        var details by remember { mutableStateOf(false) }
+        TextButton(onClick = { details = !details }) { Text(if (details) "Hide sleep rules" else "How automatic sleep works") }
+        if (details) Text("From 10 PM, 20 minutes locked marks the start of rest. A quick check counts as a break. Over 2 minutes unlocked or opening Instagram, YouTube or Chrome restarts the clock. Time in the phone dialer is exempt.\n\nThe forecast adds 9 hours to bedtime. From 4 AM, once you have rested 3 hours, picking up the phone counts as getting up. Your day starts after 30 minutes of use, or after 2 minutes if 7 hours have passed since you first rested. An hour of quiet means you went back to sleep. The sleep window runs from the last restart. Quiet time includes earlier stretches and excludes unlocks. These are phone estimates only.",
+            style = MaterialTheme.typography.bodyMedium)
         routine.pendingSleepStart?.let {
             Text("Going to sleep marked at ${Times.formatTime(it)}.", color = MaterialTheme.colorScheme.secondary)
         }
@@ -206,7 +212,10 @@ private fun SleepSection(cycles: List<DayCycleEntity>, routine: Routine, viewMod
             Text("Last 7 days", style = MaterialTheme.typography.titleMedium)
             cycles.forEach { c ->
                 Row(Modifier.fillMaxWidth().clickable { adjusting = c }.padding(vertical = 4.dp)) {
-                    Text(c.logicalDate.toString(), Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.logicalDate.toString())
+                        if (c.nightChecks != null) Text("${c.nightChecks} checks · ${c.nightResets} resets", style = MaterialTheme.typography.bodySmall)
+                    }
                     Text(c.sleptMillis()?.let { Times.formatDuration(it) } ?: "—", color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -371,11 +380,26 @@ private fun ScreenSection(screen: ScreenSnapshot, shieldHits: Int) {
 @Composable
 private fun AppLimitsSection(
     rules: List<AppRestrictionRuleEntity>,
+    readiness: Map<ShipPermission, Boolean>,
+    onOpenReadiness: () -> Unit,
     onAdd: () -> Unit,
     onEdit: (AppRestrictionRuleEntity) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    SectionCard(title = "App limits", subtitle = "Daily time, open-burst cooldown and bedtime lock per app.") {
+    SectionCard(
+        title = "App limits",
+        subtitle = "Daily time, open-burst cooldown and bedtime lock per app. Payment apps are never covered."
+    ) {
+        val missing = when {
+            readiness[ShipPermission.USAGE_ACCESS] == false -> "Limits can't work until you allow Usage access."
+            readiness[ShipPermission.OVERLAY] == false ->
+                "Until you allow \"Display over other apps\", a limit only sends a notification."
+            else -> null
+        }
+        if (missing != null) {
+            Text(missing, color = MaterialTheme.colorScheme.tertiary)
+            FilledTonalButton(onClick = onOpenReadiness) { Text("Review permissions") }
+        }
         if (rules.isEmpty()) Text("No limits yet. Start with the app that steals the most time.")
         rules.forEach { rule ->
             Row(Modifier.fillMaxWidth().clickable { onEdit(rule) }, verticalAlignment = Alignment.CenterVertically) {
@@ -442,68 +466,21 @@ private fun <T> ChipChoice(options: List<T>, selected: T, label: (T) -> String, 
 }
 
 // ------------------------------------------------------------------------------------------------
-// Impulse guardian
+// Urge reset
 // ------------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ImpulseSection(
-    config: ImpulseConfig,
-    guardianOn: Boolean,
-    keywords: List<TriggerKeywordEntity>,
-    streak: Int,
-    today: Int,
-    viewModel: DisciplineViewModel,
-    onOpenReadiness: () -> Unit
-) {
+private fun UrgeSection(youtubeTarget: String, streak: Int, today: Int, onSaveTarget: (String) -> Unit) {
     val context = LocalContext.current
-    var newWord by rememberSaveable { mutableStateOf("") }
-    var target by rememberSaveable { mutableStateOf(config.youtubeTarget) }
-    LaunchedEffect(config.youtubeTarget) { target = config.youtubeTarget }
+    var target by rememberSaveable { mutableStateOf(youtubeTarget) }
+    LaunchedEffect(youtubeTarget) { target = youtubeTarget }
 
-    SectionCard(
-        title = "Impulse Guardian",
-        subtitle = "Trigger words → a pause and better options → home and YouTube if you push on.",
-        action = { SquashSwitch(checked = config.enabled, onCheckedChange = viewModel::setImpulseEnabled) }
-    ) {
-        if (!guardianOn) {
-            Text(
-                "Off until you turn on \"YearZero Guardian\" in Accessibility settings.",
-                color = MaterialTheme.colorScheme.tertiary
-            )
-            FilledTonalButton(onClick = onOpenReadiness) { Text("Turn it on") }
-        }
+    SectionCard(title = "Urge reset", subtitle = "Open this the moment you feel pulled off course.") {
         StatRow(
             streak.toString() to if (streak == 1) "day clean" else "days clean",
-            today.toString() to "triggers today"
+            today.toString() to if (today == 1) "urge today" else "urges today"
         )
-        HorizontalDivider()
-        Text("Your extra trigger words", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "A built-in list of adult words and sites is always on. Add anything else that pulls you off course.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            keywords.forEach { k ->
-                InputChip(
-                    selected = false,
-                    onClick = { viewModel.removeKeyword(k.id) },
-                    label = { Text(k.phrase) },
-                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remove ${k.phrase}") }
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = newWord, onValueChange = { newWord = it }, singleLine = true,
-                label = { Text("Add a word, phrase or site") }, modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = {
-                viewModel.addKeyword(newWord)
-                newWord = ""
-            }) { Icon(Icons.Default.Add, "Add") }
-        }
+        Button(onClick = { ImpulsePopupActivity.open(context) }, modifier = Modifier.fillMaxWidth()) { Text("I feel an urge") }
         HorizontalDivider()
         Text("Distraction video", style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
@@ -511,14 +488,8 @@ private fun ImpulseSection(
             label = { Text("YouTube link or search words") }, modifier = Modifier.fillMaxWidth()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { viewModel.setYoutubeTarget(target) }) { Text("Save") }
+            FilledTonalButton(onClick = { onSaveTarget(target) }) { Text("Save") }
             TextButton(onClick = { YouTubeRedirect.open(context, target) }) { Text("Try it") }
-            TextButton(onClick = { openPopupPreview(context) }) { Text("Preview popup") }
         }
     }
-}
-
-private fun openPopupPreview(context: Context) {
-    // Preview: nothing is logged and "continue anyway" arms nothing.
-    ImpulsePopupActivity.launch(context, triggeredPackage = "", preview = true)
 }

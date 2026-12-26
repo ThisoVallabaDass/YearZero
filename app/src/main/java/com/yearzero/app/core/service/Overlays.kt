@@ -1,10 +1,12 @@
 package com.yearzero.app.core.service
 
-import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.Intent
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
@@ -20,62 +22,76 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.yearzero.app.appContainer
+import com.yearzero.app.core.ui.motion.VoyageEffectsHost
 import com.yearzero.app.core.ui.theme.ThemeMode
 import com.yearzero.app.core.ui.theme.YearZeroTheme
-import com.yearzero.app.core.ui.motion.VoyageEffectsHost
-import java.lang.ref.WeakReference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Full-screen interruptions drawn as overlay windows instead of activities.
  *
  * Android 15+ refuses most activity starts from the background (an alarm, or a limit that runs
- * out while you keep scrolling), but an overlay window is always allowed: the Guardian's
- * accessibility overlay when it is on, otherwise a "display over other apps" overlay.
+ * out while you keep scrolling), but a "display over other apps" window is always allowed. Nothing
+ * is drawn while a payment app is open, because Google Pay then refuses to pay ([PaymentGuard]).
  */
 object Overlays {
+    private const val PAYMENT_CHECK_MILLIS = 500L
+    /** The usage log can trail the screen by a moment. */
+    private const val LOG_LAG_MILLIS = 3_000L
+
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var guardian: WeakReference<AccessibilityService>? = null
-    private var current: OverlayWindow? = null
+    @Volatile private var current: OverlayWindow? = null
 
-    fun attachGuardian(service: AccessibilityService) {
-        guardian = WeakReference(service)
-    }
+    val isShowing: Boolean get() = current != null
 
-    fun detachGuardian(service: AccessibilityService) {
-        if (guardian?.get() === service) guardian = null
-        main.post { current?.dismiss(); current = null }
-    }
-
-    /** True if an overlay can be shown right now. */
-    fun available(context: Context): Boolean = guardian?.get() != null || Settings.canDrawOverlays(context)
-
-    /** Shows [content] over everything; it receives a dismiss callback. Returns false if no overlay is possible. */
-    fun show(context: Context, content: @Composable (dismiss: () -> Unit) -> Unit): Boolean {
-        if (!available(context)) return false
-        main.post {
+    /**
+     * Shows [content] over everything; it receives a dismiss callback. Returns false if the screen
+     * may not be covered, so the caller can post a notification instead.
+     */
+    suspend fun show(context: Context, content: @Composable (dismiss: () -> Unit) -> Unit): Boolean {
+        val app = context.applicationContext
+        val mayCover = withContext(Dispatchers.IO) { Settings.canDrawOverlays(app) && app.appContainer.paymentGuard.isClear() }
+        if (!mayCover) return false
+        return withContext(Dispatchers.Main) {
             current?.dismiss()
-            val host = guardian?.get()
-            val window = if (host != null) {
-                OverlayWindow(host, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-            } else {
-                OverlayWindow(context.applicationContext, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
-            }
-            current = window
+            val window = OverlayWindow(app)
             val themed: @Composable (() -> Unit) -> Unit = { dismiss ->
-                val mode by context.appContainer.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
-                YearZeroTheme(mode) { VoyageEffectsHost(context.appContainer.settings) { content(dismiss) } }
+                val mode by app.appContainer.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+                YearZeroTheme(mode) { VoyageEffectsHost(app.appContainer.settings) { content(dismiss) } }
             }
-            if (!window.show(themed)) current = null
+            val shown = window.show(themed)
+            current = if (shown) window else null
+            if (shown) app.appContainer.appScope.launch { closeIfPaying(app, window) }
+            shown
         }
-        return true
     }
 
     fun dismiss() {
         main.post { current?.dismiss(); current = null }
     }
+
+    /** A payment app can still be opened underneath, from a notification or the recent-apps screen. */
+    private suspend fun closeIfPaying(context: Context, window: OverlayWindow) {
+        val screen = context.getSystemService(PowerManager::class.java)
+        var from = System.currentTimeMillis() - LOG_LAG_MILLIS
+        while (current === window) {
+            val now = System.currentTimeMillis()
+            if (screen.isInteractive && context.appContainer.paymentGuard.paymentOpenedSince(from, now)) dismiss()
+            from = now - LOG_LAG_MILLIS
+            delay(PAYMENT_CHECK_MILLIS)
+        }
+    }
 }
 
-private class OverlayWindow(private val context: Context, private val type: Int) {
+/** Leaves the current app for the home screen. */
+fun Context.goHome() = startActivity(
+    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+)
+
+private class OverlayWindow(private val context: Context) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private var view: ComposeView? = null
     private var owner: OverlayOwner? = null
@@ -87,16 +103,14 @@ private class OverlayWindow(private val context: Context, private val type: Int)
             setViewTreeSavedStateRegistryOwner(o)
             setContent { content { Overlays.dismiss() } }
         }
-        @Suppress("DEPRECATION")
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE
         )
+        if (Build.VERSION.SDK_INT >= 30) params.fitInsetsTypes = 0 // Also cover the strip behind the navigation bar.
         return try {
             wm.addView(v, params)
             view = v

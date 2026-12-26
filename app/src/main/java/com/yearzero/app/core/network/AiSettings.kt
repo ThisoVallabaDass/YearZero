@@ -3,6 +3,7 @@ package com.yearzero.app.core.network
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,11 +15,15 @@ import kotlinx.coroutines.flow.map
 private val Context.aiDataStore: DataStore<Preferences> by preferencesDataStore(name = "ai")
 
 /** In the canonical Auto order (Architecture.md 1.3). */
-enum class AiProvider(val label: String, val defaultModel: String, val needsKey: Boolean) {
+enum class AiProvider(
+    val label: String, val defaultModel: String, val needsKey: Boolean,
+    /** Asked with the same key when the first model is busy, over its own free limit, or retired. */
+    val backupModel: String? = null
+) {
     OLLAMA("Ollama (your PC)", "qwen2.5:7b", false),
-    GEMINI("Gemini", "gemini-flash-lite-latest", true),
-    OPENROUTER("OpenRouter", "meta-llama/llama-3.3-70b-instruct:free", true),
-    GROQ("Groq", "llama-3.3-70b-versatile", true),
+    GEMINI("Gemini", "gemini-flash-lite-latest", true, backupModel = "gemini-3.1-flash-lite"),
+    OPENROUTER("OpenRouter", "openrouter/free", true),
+    GROQ("Groq", "openai/gpt-oss-20b", true),
     SARVAM("Sarvam", "sarvam-105b", true)
 }
 
@@ -34,9 +39,14 @@ data class AiConfig(
     val ollamaUrl: String = "",
     val models: Map<AiProvider, String> = emptyMap(),
     val withKey: Set<AiProvider> = emptySet(),
-    val mode: AiMode = AiMode.OFFLINE
+    val mode: AiMode = AiMode.OFFLINE,
+    /** Whether cloud Nila may see the day's numbers and the current chat. Null = not asked yet, treated as no. */
+    val shareDay: Boolean? = null
 ) {
     fun modelFor(p: AiProvider): String = models[p]?.takeIf { it.isNotBlank() } ?: p.defaultModel
+
+    /** The models to try for [p], in order. */
+    fun modelsFor(p: AiProvider): List<String> = listOfNotNull(modelFor(p), p.backupModel).distinct()
 
     fun isConfigured(p: AiProvider): Boolean = if (p.needsKey) p in withKey else ollamaUrl.isNotBlank()
 
@@ -60,7 +70,8 @@ class AiSettings(context: Context, private val vault: SecretVault) {
             ollamaUrl = p[OLLAMA_URL].orEmpty(),
             models = AiProvider.entries.mapNotNull { a -> p[modelKey(a)]?.let { a to it } }.toMap(),
             withKey = AiProvider.entries.filter { p[hasKey(it)] == "1" }.toSet(),
-            mode = p[MODE]?.let { name -> AiMode.entries.firstOrNull { it.name == name } } ?: legacyMode(p)
+            mode = p[MODE]?.let { name -> AiMode.entries.firstOrNull { it.name == name } } ?: legacyMode(p),
+            shareDay = p[SHARE_DAY]
         )
     }
 
@@ -75,6 +86,10 @@ class AiSettings(context: Context, private val vault: SecretVault) {
 
     suspend fun setMode(mode: AiMode) {
         store.edit { it[MODE] = mode.name }
+    }
+
+    suspend fun setShareDay(share: Boolean) {
+        store.edit { it[SHARE_DAY] = share }
     }
 
     suspend fun setProvider(provider: AiProvider?) {
@@ -107,6 +122,7 @@ class AiSettings(context: Context, private val vault: SecretVault) {
     private companion object {
         val MODE = stringPreferencesKey("mode")
         val PROVIDER = stringPreferencesKey("provider")
+        val SHARE_DAY = booleanPreferencesKey("share_day_with_cloud")
         val OLLAMA_URL = stringPreferencesKey("ollama_url")
         fun modelKey(p: AiProvider) = stringPreferencesKey("model_${p.name.lowercase()}")
         fun hasKey(p: AiProvider) = stringPreferencesKey("has_key_${p.name.lowercase()}")

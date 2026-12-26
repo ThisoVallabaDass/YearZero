@@ -96,7 +96,6 @@ fun VoyageScreen(
     onOpenRoadmap: (Long) -> Unit,
     onOpenTopic: (Long) -> Unit,
     onOpenCards: () -> Unit,
-    onOpenSearch: () -> Unit,
     viewModel: VoyageViewModel = viewModel(factory = VoyageViewModel.Factory)
 ) {
     val roadmaps by viewModel.roadmaps.collectAsStateWithLifecycle()
@@ -110,7 +109,7 @@ fun VoyageScreen(
     val playCue = LocalVoyageCue.current
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { HarborBanner("Voyage", "Chart new knowledge", HarborScene.MAP, detail = "${cards.size} cards due") }
+        item { HarborBanner("Voyage", "Chart new knowledge", HarborScene.MAP, detail = "Your courses") }
         item { SectionCard("Progress") { StatRow("$streak" to "day streak", "$bounty" to "berries", "${cards.size}" to "cards due") } }
         if (due.isNotEmpty()) {
             item {
@@ -126,12 +125,9 @@ fun VoyageScreen(
                 }
             }
         }
-        if (cards.isNotEmpty()) item { Button(onClick = onOpenCards, Modifier.fillMaxWidth()) { Text("Review ${cards.size} Vivre Cards") } }
+        if (cards.isNotEmpty()) item { Button(onClick = onOpenCards, Modifier.fillMaxWidth()) { Text("Review ${cards.size} study cards") } }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { playCue(VoyageCue.TAP); creating = true }, Modifier.weight(1f)) { Text("New roadmap") }
-                FilledTonalButton(onClick = onOpenSearch, Modifier.weight(1f)) { Text("Search notes") }
-            }
+            Button(onClick = { playCue(VoyageCue.TAP); creating = true }, Modifier.fillMaxWidth()) { Text("New roadmap") }
         }
         items(roadmaps, key = { it.id }) { r ->
             SectionCard(r.title, Modifier.clickable { onOpenRoadmap(r.id) }, subtitle = "${r.days} days from ${r.startDate.pretty()}") {
@@ -168,7 +164,7 @@ private fun RoadmapStatusLine(r: LearningRoadmapEntity) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun NewRoadmapDialog(onCreate: (String, String, LocalDate, Int) -> Unit, onDismiss: () -> Unit) {
+internal fun NewRoadmapDialog(onCreate: (String, String, LocalDate, Int) -> Unit, onDismiss: () -> Unit) {
     var subject by rememberSaveable { mutableStateOf("") }
     var days by rememberSaveable { mutableStateOf("30") }
     var level by rememberSaveable { mutableStateOf("Beginner") }
@@ -345,7 +341,7 @@ fun CardsScreen(onBack: () -> Unit, viewModel: VoyageViewModel = viewModel(facto
     var shown by remember(card?.id) { mutableStateOf(false) }
     val playCue = LocalVoyageCue.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { BackTitle("Vivre Cards", onBack) }
+        item { BackTitle("Study cards", onBack) }
         if (card == null) {
             item { Text("No cards are due. Well sailed!") }
             return@LazyColumn
@@ -358,49 +354,6 @@ fun CardsScreen(onBack: () -> Unit, viewModel: VoyageViewModel = viewModel(facto
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         FilledTonalButton(onClick = { viewModel.review(card, false) }) { Text("Forgot") }
                         Button(onClick = { viewModel.review(card, true) }) { Text("Remembered") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Searches the Captain's Log and saved research pages, all on the phone. */
-@Composable
-fun KnowledgeSearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit, viewModel: VoyageViewModel = viewModel(factory = VoyageViewModel.Factory)) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<KnowledgeChunkEntity>?>(null) }
-    val uri = LocalUriHandler.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        // Ready to type on a fresh open; coming back from a note keeps the keyboard down.
-        if (query.isEmpty()) {
-            withFrameNanos { }
-            runCatching { focus.requestFocus() }
-        }
-    }
-    LaunchedEffect(query) {
-        if (query.isBlank()) { results = null; return@LaunchedEffect }
-        delay(250) // Wait for a pause in typing.
-        results = viewModel.search(query)
-    }
-    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { BackTitle("Search notes", onBack) }
-        item {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                label = { Text("Your notes, recalls and research pages") })
-        }
-        val found = results
-        when {
-            found == null -> item { Text("Nothing leaves the phone: this searches what YearZero has already saved.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            found.isEmpty() -> item { Text("No matches. Try a different word.") }
-            else -> items(found, key = { it.id }) { chunk ->
-                SectionCard(chunk.sourceTitle) {
-                    Text(SourceText.excerpt(chunk.content, query))
-                    val noteId = chunk.noteId
-                    when {
-                        noteId != null -> TextButton(onClick = { onOpenNote(noteId) }) { Text("Open note") }
-                        chunk.sourceUrl.startsWith("https://") -> TextButton(onClick = { uri.openUri(chunk.sourceUrl) }) { Text("Open source") }
                     }
                 }
             }

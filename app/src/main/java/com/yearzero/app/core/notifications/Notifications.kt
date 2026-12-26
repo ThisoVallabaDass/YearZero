@@ -14,7 +14,7 @@ object Channels {
     const val HYDRATION = "hydration_reminders"
     const val TAKEOVER = "hydration_takeover"
     const val SLEEP = "sleep_prompts"
-    const val GUARDIAN_PAUSED = "guardian_paused"
+    const val LIMITS = "app_limits"
     const val STUDY = "study_ping"
     const val GYM = "gym_nudge"
     const val PAYMENTS = "payment_review"
@@ -24,7 +24,7 @@ object Channels {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(GUARDIAN, "Guardian status", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(GUARDIAN, "Status card", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Silent always-on card with today's water and unlocks."
                     setShowBadge(false)
                 },
@@ -37,8 +37,8 @@ object Channels {
                 NotificationChannel(SLEEP, "Sleep check-in", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "Morning prompt to confirm how long you slept."
                 },
-                NotificationChannel(GUARDIAN_PAUSED, "Guardian paused", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "Reminder to turn the Guardian back on after a payment."
+                NotificationChannel(LIMITS, "App limits", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Tells you a limit is reached when YearZero can't cover the app."
                 },
                 NotificationChannel(STUDY, "Daily topic", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Today's roadmap topic and cards due for review."
@@ -64,12 +64,13 @@ object NotificationIds {
     const val HYDRATION = 1002
     const val TAKEOVER = 1003
     const val SLEEP = 1004
-    const val GUARDIAN_PAUSED = 1005
     const val STUDY = 1006
     const val GYM = 1007
     /** Payments use one tag each. */
     const val PAYMENT = 1008
     const val BILLS = 1009
+    const val LIMIT = 1010
+    const val BROWSE = 1011
 }
 
 /** Tabs that notifications and popups can open. */

@@ -3,9 +3,11 @@ package com.yearzero.app.core.database
 import android.content.Context
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteTable
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.AutoMigrationSpec
 import com.yearzero.app.feature.daycycle.data.DayCycleDao
 import com.yearzero.app.feature.daycycle.data.DayCycleEntity
 import com.yearzero.app.feature.finance.data.AccountDao
@@ -38,7 +40,6 @@ import com.yearzero.app.feature.hydration.data.WaterDao
 import com.yearzero.app.feature.hydration.data.WaterIntakeEntity
 import com.yearzero.app.feature.impulse.data.ImpulseDao
 import com.yearzero.app.feature.impulse.data.ImpulseEventEntity
-import com.yearzero.app.feature.impulse.data.TriggerKeywordEntity
 import com.yearzero.app.feature.learning.data.FlashcardEntity
 import com.yearzero.app.feature.learning.data.KnowledgeChunkEntity
 import com.yearzero.app.feature.learning.data.KnowledgeChunkFts
@@ -53,6 +54,8 @@ import com.yearzero.app.feature.nila.data.DailyLifeSummaryEntity
 import com.yearzero.app.feature.nila.data.NilaDao
 import com.yearzero.app.feature.nila.data.NilaMessageEntity
 import com.yearzero.app.feature.nila.data.NilaThreadEntity
+import com.yearzero.app.feature.nila.data.TreatEntity
+import com.yearzero.app.feature.nila.data.TreatTakenEntity
 import com.yearzero.app.feature.screenguard.data.AppRestrictionRuleEntity
 import com.yearzero.app.feature.screenguard.data.ScreenGuardDao
 import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
@@ -68,7 +71,6 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         AppRestrictionRuleEntity::class,
         ShieldEventEntity::class,
         ImpulseEventEntity::class,
-        TriggerKeywordEntity::class,
         LearningRoadmapEntity::class,
         RoadmapTopicEntity::class,
         FlashcardEntity::class,
@@ -78,6 +80,8 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         KnowledgeChunkFts::class,
         DailyLifeSummaryEntity::class,
         BountyEventEntity::class,
+        TreatEntity::class,
+        TreatTakenEntity::class,
         CaptainNoteEntity::class,
         NilaThreadEntity::class,
         NilaMessageEntity::class,
@@ -99,11 +103,14 @@ import com.yearzero.app.feature.screenguard.data.ShieldEventEntity
         NetWorthSnapshotEntity::class,
         BalanceCheckpointEntity::class
     ],
-    version = 6,
+    version = 10,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)
+        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7, spec = YearZeroDatabase.DropTriggerWords::class),
+        AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10)
     ]
 )
 @TypeConverters(Converters::class)
@@ -126,6 +133,10 @@ abstract class YearZeroDatabase : RoomDatabase() {
     abstract fun bills(): RecurringBillDao
     abstract fun netWorth(): NetWorthDao
     abstract fun balanceCheckpoints(): BalanceCheckpointDao
+
+    /** Trigger words went away with the accessibility service that matched them. */
+    @DeleteTable(tableName = "trigger_keywords")
+    class DropTriggerWords : AutoMigrationSpec
 
     companion object {
         const val NAME = "yearzero.db"

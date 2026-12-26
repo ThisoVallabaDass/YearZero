@@ -2,7 +2,9 @@ package com.yearzero.app.feature.hydration
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -39,6 +41,7 @@ import com.yearzero.app.core.ui.motion.LiquidHeart
 import com.yearzero.app.core.ui.motion.LocalVoyageCue
 import com.yearzero.app.core.ui.motion.VoyageCue
 import com.yearzero.app.core.ui.motion.VoyageEffectsHost
+import com.yearzero.app.core.ui.cabin.CabinScreen
 import com.yearzero.app.core.ui.components.HarborBanner
 import com.yearzero.app.core.ui.components.HarborScene
 import com.yearzero.app.core.ui.theme.ThemeMode
@@ -54,7 +57,7 @@ val WaterBlue = Color(0xFF3B8EA5)
  * the full-screen notification on the lock screen and by the in-app preview.
  */
 object WaterTakeover {
-    fun show(context: Context): Boolean = Overlays.show(context) { dismiss ->
+    suspend fun show(context: Context): Boolean = Overlays.show(context) { dismiss ->
         WaterTakeoverHost(context, onDone = dismiss)
     }
 }
@@ -90,7 +93,7 @@ private fun WaterTakeoverHost(context: Context, onDone: () -> Unit) {
 @Composable
 fun WaterTakeoverContent(status: HydrationStatus, onLog: (Int) -> Unit, onPostpone: () -> Unit) {
     val playCue = LocalVoyageCue.current
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    CabinScreen(HarborScene.SHIP) {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -130,8 +133,13 @@ class HydrationTakeoverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
         val container = appContainer
         setContent {
             val mode by container.settings.themeMode.collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)

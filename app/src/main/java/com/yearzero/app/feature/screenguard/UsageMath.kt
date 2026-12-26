@@ -1,7 +1,13 @@
 package com.yearzero.app.feature.screenguard
 
 /** A copy of one UsageEvents.Event, so the maths below stays pure and unit-testable. */
-data class UsageEventLite(val timeMillis: Long, val type: Int, val packageName: String)
+data class UsageEventLite(
+    val timeMillis: Long,
+    val type: Int,
+    val packageName: String,
+    /** The UPI PIN screen, whichever app it opened in. */
+    val isUpiPin: Boolean = false
+)
 
 data class ScreenSummary(
     val unlocks: Int = 0,
@@ -18,7 +24,6 @@ object UsageMath {
     const val SCREEN_INTERACTIVE = 15
     const val SCREEN_NON_INTERACTIVE = 16
     const val KEYGUARD_HIDDEN = 18
-    const val ACTIVITY_STOPPED = 23
 
     /** Foreground time per package inside [from, to]. Events may start before [from] to give context. */
     fun foregroundByPackage(events: List<UsageEventLite>, from: Long, to: Long): Map<String, Long> {
@@ -40,7 +45,9 @@ object UsageMath {
                     current = e.packageName
                     since = e.timeMillis
                 }
-                ACTIVITY_PAUSED, ACTIVITY_STOPPED -> if (current == e.packageName) close(e.timeMillis)
+                // ACTIVITY_STOPPED is left out on purpose: when an app moves to its next screen, the old
+                // screen stops after the new one has opened, and the app is still in front.
+                ACTIVITY_PAUSED -> if (current == e.packageName) close(e.timeMillis)
                 SCREEN_NON_INTERACTIVE -> close(e.timeMillis)
             }
         }

@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -19,34 +20,53 @@ import com.yearzero.app.appContainer
 import com.yearzero.app.core.notifications.Channels
 import com.yearzero.app.core.notifications.NotificationIds
 import com.yearzero.app.core.notifications.OpenTab
+import com.yearzero.app.feature.browse.BrowseShieldService
+import com.yearzero.app.feature.browse.BrowseWatch
 import com.yearzero.app.feature.finance.capture.BillReminder
 import com.yearzero.app.feature.health.GymNudge
 import com.yearzero.app.feature.hydration.HydrationReceiver
 import com.yearzero.app.feature.hydration.HydrationScheduler
 import com.yearzero.app.feature.hydration.HydrationStatus
 import com.yearzero.app.feature.learning.StudyReminder
+import com.yearzero.app.feature.screenguard.AppBlockerEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import com.yearzero.app.feature.daycycle.NightWatch
 import kotlinx.coroutines.withContext
 
 /**
- * Lightweight always-on monitor (Architecture.md 7): keeps the unlock receiver and water alarms
- * alive on ColorOS, runs the morning sleep check on first unlock, and shows a silent status card.
+ * Lightweight always-on monitor (Architecture.md 7): enforces app limits, keeps the unlock receiver
+ * and water alarms alive on ColorOS, reviews night activity, and shows a
+ * silent status card.
  */
 class GuardianKeepAliveService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var water: HydrationStatus? = null
     private var unlocks: Int? = null
+    private val sleepSignal = MutableStateFlow(0L)
+    private val screenOn = MutableStateFlow(false)
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_USER_PRESENT -> onUnlock()
-                Intent.ACTION_SCREEN_ON -> refreshScreen()
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOn.value = true
+                    refreshScreen()
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOn.value = false
+                    sleepSignal.value++
+                }
             }
         }
     }
@@ -63,10 +83,23 @@ class GuardianKeepAliveService : Service() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_USER_PRESENT)
                 addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
             },
-            ContextCompat.RECEIVER_NOT_EXPORTED
+            // Exported, because the unlock broadcast comes from System UI, which a non-exported receiver
+            // never hears. Other apps can't fake these three: Android protects them.
+            ContextCompat.RECEIVER_EXPORTED
         )
         val container = appContainer
+        screenOn.value = getSystemService(PowerManager::class.java).isInteractive
+        scope.launch(Dispatchers.IO) { AppBlockerEngine(this@GuardianKeepAliveService, container).run(screenOn) }
+        scope.launch(Dispatchers.IO) { BrowseWatch(this@GuardianKeepAliveService, container).run(screenOn) }
+        // Starts the shield after a reboot, and restarts it when its settings change.
+        scope.launch(Dispatchers.IO) {
+            container.browseSettings.config.map { it.copy(checkInMinutes = 0) }.distinctUntilChanged().collect {
+                if (it.shieldOn) BrowseShieldService.refresh(this@GuardianKeepAliveService)
+                else if (BrowseShieldService.running.value) BrowseShieldService.stop(this@GuardianKeepAliveService)
+            }
+        }
         scope.launch {
             container.hydration.observeStatus().collect {
                 water = it
@@ -78,6 +111,19 @@ class GuardianKeepAliveService : Service() {
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
             GymNudge.ensureScheduled(this@GuardianKeepAliveService)
             checkBills()
+        }
+        scope.launch(Dispatchers.IO) {
+            sleepSignal.collectLatest {
+                // Let UsageStats flush the event. A newer lock/unlock cancels the pending checks.
+                delay(1500)
+                if (container.sleepTracker.refresh()) container.lifeAnalyzer.rollUp()
+                delay(if (screenOn.value) NightWatch.CHECK else NightWatch.SETTLE)
+                if (container.sleepTracker.refresh()) container.lifeAnalyzer.rollUp()
+                while (true) {
+                    delay(NightWatch.SETTLE)
+                    if (container.sleepTracker.refresh()) container.lifeAnalyzer.rollUp()
+                }
+            }
         }
         container.stepTracker.start()
         refreshScreen()
@@ -96,8 +142,8 @@ class GuardianKeepAliveService : Service() {
 
     private fun onUnlock() {
         val container = appContainer
+        sleepSignal.value++
         scope.launch(Dispatchers.IO) {
-            container.sleepTracker.onUnlock()
             HydrationScheduler.ensureScheduled(this@GuardianKeepAliveService)
             StudyReminder.ensureScheduled(this@GuardianKeepAliveService)
             GymNudge.ensureScheduled(this@GuardianKeepAliveService)
@@ -108,7 +154,7 @@ class GuardianKeepAliveService : Service() {
         refreshScreen()
     }
 
-    /** A problem in the Vault must never take the Guardian's service down with it. */
+    /** A problem in the Vault must never take this service down with it. */
     private suspend fun checkBills() {
         val container = appContainer
         try {
@@ -174,7 +220,7 @@ class GuardianKeepAliveService : Service() {
     }
 }
 
-/** Restores the guardian and water alarms after a reboot or an app update. */
+/** Restores the service above, and with it the water alarms, after a reboot or an app update. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return

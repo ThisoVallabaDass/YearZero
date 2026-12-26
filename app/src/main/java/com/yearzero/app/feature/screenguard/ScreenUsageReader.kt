@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.yearzero.app.core.permissions.ShipPermissions
+import com.yearzero.app.core.service.PaymentGuard
 import com.yearzero.app.feature.daycycle.ScreenStateEvent
 
 /** Reads Android's own usage log (needs Usage access). Nothing here is stored by YearZero. */
@@ -21,7 +22,8 @@ class ScreenUsageReader(private val context: Context) {
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            result += UsageEventLite(e.timeStamp, e.eventType, e.packageName ?: "")
+            val upiPin = e.className?.startsWith(PaymentGuard.UPI_PIN_SCREENS) == true
+            result += UsageEventLite(e.timeStamp, e.eventType, e.packageName ?: "", upiPin)
         }
         result.sortBy { it.timeMillis }
         return result

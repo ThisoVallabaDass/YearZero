@@ -9,12 +9,13 @@ import org.junit.Test
 /** Runs the real prompts against Gemini. Skipped unless YEARZERO_GEMINI_KEY is set; the key is never stored here. */
 class LiveGeminiTest {
     private val key = System.getenv("YEARZERO_GEMINI_KEY").orEmpty()
-    private val model = AiProvider.GEMINI.defaultModel
 
     private fun ask(system: String, prompt: String, json: Boolean, maxTokens: Int): String {
         val started = System.currentTimeMillis()
-        val text = LlmWire.send(AiProvider.GEMINI, "", key, model, system, listOf(LlmMessage(true, prompt)), json, maxTokens)
-        println("-- ${System.currentTimeMillis() - started} ms, ${text.length} chars")
+        val (model, text) = kotlinx.coroutines.runBlocking {
+            LlmRouter.firstWorking(AiConfig().modelsFor(AiProvider.GEMINI)) { m, _ -> LlmWire.send(AiProvider.GEMINI, "", key, m, system, listOf(LlmMessage(true, prompt)), json, maxTokens) }
+        }
+        println("-- $model ${System.currentTimeMillis() - started} ms, ${text.length} chars")
         return text
     }
 

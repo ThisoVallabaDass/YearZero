@@ -4,7 +4,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 
-/** Raw One Piece palette (Build.md section 3). Prefer MaterialTheme.colorScheme in UI code. */
+/** The raw palette (Build.md section 3). Prefer MaterialTheme.colorScheme in UI code. */
 object PirateColors {
     val Parchment = Color(0xFFF6EFDF)
     val ParchmentLow = Color(0xFFFFF9EC)
@@ -12,7 +12,7 @@ object PirateColors {
     val SeaGreen = Color(0xFF125A70)
     val SeaGreenDeep = Color(0xFF174659)
     val AntiqueGold = Color(0xFFBD9348)
-    val StrawGold = Color(0xFFE8BD68)
+    val LanternGold = Color(0xFFE8BD68)
     val Crimson = Color(0xFFB95543)
     val DeepSea = Color(0xFF0A1C2C)
     val Ink = Color(0xFF213343)
@@ -51,7 +51,7 @@ val ParchmentLightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE6E2CF)
 )
 
-/** Grand Line Night. */
+/** Night at sea. */
 val GrandLineNightColors = darkColorScheme(
     primary = Color(0xFFF2C477),
     onPrimary = Color(0xFF372404),
